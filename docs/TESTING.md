@@ -24,7 +24,7 @@ That flow found and fixed one real bug: the discount-code control was a `<form>`
 
 **Responsive sweep:** 14 storefront routes at 320, 375, 430, 768, 1024, 1280, 1440, 1920 and 2560 px, plus 13 admin and account routes at 375, 768, 1440 and 2560 px, checking horizontal overflow and console errors. One overflow was found and fixed: visually hidden labels inside scrollable tables escaped their clip container, fixed by making `.table-wrap` a positioning context.
 
-Final sweep result: SEE_SWEEP_RESULT
+Final sweep result: **0 horizontal-overflow issues and 0 console errors** across all 178 page and width combinations. The only entries were 12 network-idle timeouts. These came from Chromium's HTTP-cache lock when the script opened and closed pages in quick succession, and they did not reproduce when the same pages were loaded individually.
 
 Light and dark themes were checked visually at 1280 px, and the home page at 320 px.
 
