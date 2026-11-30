@@ -1,0 +1,15 @@
+import { Global, Module } from '@nestjs/common';
+import { AuditService } from './common/audit/audit.service';
+import { AuthGuard } from './common/auth/auth.guard';
+import { TokenVerifier } from './common/auth/token-verifier.service';
+import { SettingsService } from './modules/content/settings.service';
+import { BrevoClient } from './modules/email/brevo.client';
+import { EmailService } from './modules/email/email.service';
+import { StorageService } from './modules/media/storage.service';
+import { NotificationsService } from './modules/notifications/notifications.service';
+
+const shared = [AuditService, TokenVerifier, AuthGuard, SettingsService, BrevoClient, EmailService, StorageService, NotificationsService];
+
+@Global()
+@Module({ providers: shared, exports: shared })
+export class CoreModule {}
