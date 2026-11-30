@@ -1,0 +1,190 @@
+import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router';
+import { Seo, siteUrl } from '@/components/Seo';
+import { ProductGrid } from '@/components/store/ProductCard';
+import { ButtonLink } from '@/components/ui/Button';
+import { ProductImage } from '@/components/ui/Display';
+import { api } from '@/lib/api';
+import { money } from '@/lib/format';
+import { Page, ProductCard } from '@/lib/types';
+import { useStore } from '@/providers/StoreProvider';
+
+function useProducts(key: string, query: Record<string, string | number | boolean>) {
+  return useQuery({
+    queryKey: ['products', key, query],
+    queryFn: () => api<Page<ProductCard>>('/catalog/products', { query }),
+    staleTime: 5 * 60_000,
+  });
+}
+
+function HeroTitle({ text }: { text: string }) {
+  const words = text.split(' ');
+  if (words.length < 3) return <>{text}</>;
+  const last = words.pop();
+  return (
+    <>
+      {words.join(' ')} <em>{last}</em>
+    </>
+  );
+}
+
+function SectionHead({ index, eyebrow, title, link }: { index: string; eyebrow: string; title: string; link?: { to: string; label: string } }) {
+  return (
+    <div className="section-head">
+      <div className="stack" style={{ '--stack-gap': '10px' } as React.CSSProperties}>
+        <span className="cluster" style={{ '--cluster-gap': '12px' } as React.CSSProperties}>
+          <span className="section-index">{index}</span>
+          <span className="eyebrow">{eyebrow}</span>
+        </span>
+        <h2 className="h2">{title}</h2>
+      </div>
+      {link && (
+        <ButtonLink to={link.to} variant="outline" size="sm" iconRight="arrowRight">
+          {link.label}
+        </ButtonLink>
+      )}
+    </div>
+  );
+}
+
+export default function Home() {
+  const { settings, collections, banners } = useStore();
+  const home = settings.homepage;
+  const featured = useProducts('featured', { featured: true, pageSize: 8, sort: 'featured' });
+  const fresh = useProducts('new', { sort: 'newest', pageSize: 4 });
+  const best = useProducts('best', { sort: 'bestselling', pageSize: 4 });
+  const heroProducts = featured.data?.items ?? [];
+  const [lead, second] = heroProducts;
+  const promo = banners.find((b) => b.placement === 'home_promo');
+  const sections = home.sections?.length ? home.sections : ['featured', 'collections', 'new', 'bestsellers', 'values'];
+  let index = 0;
+  const nextIndex = () => String(++index).padStart(2, '0');
+
+  const blocks: Record<string, React.ReactNode> = {
+    featured: (
+      <section className="section container-wide" key="featured" aria-labelledby="featured-title">
+        <SectionHead index={nextIndex()} eyebrow="Featured" title="The pieces we would buy twice" link={{ to: '/shop?featured=true', label: 'View all' }} />
+        <ProductGrid products={featured.data?.items} loading={featured.isPending} count={8} />
+      </section>
+    ),
+    collections: collections.length > 0 && (
+      <section className="section container-wide" key="collections">
+        <SectionHead index={nextIndex()} eyebrow="Collections" title="Edited, not endless" />
+        <div className="collection-tiles">
+          {collections.filter((c) => c.is_featured).slice(0, 3).map((c) => (
+            <Link key={c.id} to={`/collection/${c.slug}`} className="collection-tile">
+              <ProductImage image={c.cover_url ? { url: c.cover_url, alt: c.title } : null} seed={c.slug} title={c.title} ratio="auto" sizes="(min-width: 900px) 33vw, 100vw" />
+              <div className="stack" style={{ '--stack-gap': '6px' } as React.CSSProperties}>
+                <span className="eyebrow" style={{ color: 'rgb(247 243 236 / 0.7)' }}>{c.product_count} pieces</span>
+                <h3>{c.title}</h3>
+                {c.description && <p>{c.description}</p>}
+              </div>
+            </Link>
+          ))}
+        </div>
+      </section>
+    ),
+    new: (
+      <section className="section container-wide" key="new">
+        <SectionHead index={nextIndex()} eyebrow="Just in" title="New arrivals" link={{ to: '/shop?sort=newest', label: 'Shop new' }} />
+        <ProductGrid products={fresh.data?.items} loading={fresh.isPending} count={4} />
+      </section>
+    ),
+    bestsellers: (
+      <section className="section container-wide" key="bestsellers">
+        <SectionHead index={nextIndex()} eyebrow="Most kept" title="Best sellers" link={{ to: '/shop?sort=bestselling', label: 'Shop best sellers' }} />
+        <ProductGrid products={best.data?.items} loading={best.isPending} count={4} />
+      </section>
+    ),
+    values: home.values?.length > 0 && (
+      <section className="section container-wide" key="values">
+        <SectionHead index={nextIndex()} eyebrow="Our standard" title="Why it lasts" />
+        <div className="values-grid">
+          {home.values.map((v) => (
+            <div className="value" key={v.title}>
+              <h3>{v.title}</h3>
+              <p>{v.body}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+    ),
+  };
+
+  return (
+    <>
+      <Seo
+        jsonLd={{
+          '@context': 'https://schema.org',
+          '@type': 'Organization',
+          name: settings.store.name,
+          url: siteUrl,
+          logo: `${siteUrl}/icon-512.png`,
+          slogan: settings.store.tagline,
+        }}
+      />
+      <section className="hero container-wide">
+        <div className="hero-grid">
+          <div className="hero-copy fade-in">
+            {home.heroEyebrow && <span className="eyebrow">{home.heroEyebrow}</span>}
+            <h1 className="display">
+              <HeroTitle text={home.heroTitle} />
+            </h1>
+            {home.heroSubtitle && <p className="hero-sub">{home.heroSubtitle}</p>}
+            <div className="cluster">
+              <ButtonLink to={home.heroCtaLink || '/shop'} size="lg" iconRight="arrowRight">
+                {home.heroCtaLabel || 'Shop now'}
+              </ButtonLink>
+              <ButtonLink to="/about" size="lg" variant="ghost">
+                Our story
+              </ButtonLink>
+            </div>
+            <div className="hero-meta">
+              <div><strong>30-day</strong><span>Free returns</span></div>
+              <div><strong>Tracked</strong><span>Delivery</span></div>
+              <div><strong>Secure</strong><span>Checkout</span></div>
+            </div>
+          </div>
+          <div className="hero-stage" aria-hidden={!lead}>
+            <span className="hero-orbit" />
+            {lead && (
+              <>
+                <Link to={`/products/${lead.slug}`} className="hero-card hero-card-a" tabIndex={-1}>
+                  <ProductImage image={lead.images[0]} seed={lead.slug} title={lead.title} priority ratio="auto" sizes="(min-width: 860px) 40vw, 90vw" />
+                </Link>
+                {second && (
+                  <Link to={`/products/${second.slug}`} className="hero-card hero-card-b" tabIndex={-1}>
+                    <ProductImage image={second.images[0]} seed={second.slug} title={second.title} ratio="auto" sizes="20vw" />
+                  </Link>
+                )}
+                <Link to={`/products/${lead.slug}`} className="hero-tag">
+                  <span className="eyebrow">Featured</span>
+                  <strong>{lead.title}</strong>
+                  <span className="tabular">{money(lead.price)}</span>
+                </Link>
+              </>
+            )}
+          </div>
+        </div>
+      </section>
+      <div className="marquee" aria-hidden="true">
+        <div className="marquee-track">
+          {[...Array(2)].flatMap((_, n) => ['Full-grain leather', 'Long-staple cotton', 'Extra-fine merino', 'Solid brass hardware', 'Made to be kept'].map((t) => <span key={`${n}-${t}`}>{t}</span>))}
+        </div>
+      </div>
+      {sections.map((key) => blocks[key])}
+      <section className="container-wide section">
+        <div className="promo-band">
+          <div className="stack">
+            <span className="eyebrow">{promo?.subtitle ? 'Members' : 'Welcome offer'}</span>
+            <h2 className="h1">{promo?.title ?? 'Ten percent off your first order.'}</h2>
+            <p style={{ opacity: 0.75, maxWidth: '48ch' }}>{promo?.subtitle ?? 'Create an account and use code WELCOME10 at checkout. Save addresses, track orders and keep a wishlist of things worth keeping.'}</p>
+          </div>
+          <ButtonLink to={promo?.link_url ?? '/register'} size="lg" iconRight="arrowRight">
+            {promo?.cta_label ?? 'Create an account'}
+          </ButtonLink>
+        </div>
+      </section>
+    </>
+  );
+}

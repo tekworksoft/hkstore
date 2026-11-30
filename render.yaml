@@ -1,0 +1,59 @@
+services:
+  - type: web
+    name: halkon-api
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: starter
+    region: oregon
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 4000
+      - key: SITE_URL
+        value: https://hkstore.men
+      - key: API_URL
+        value: https://api.hkstore.men
+      - key: ADMIN_URL
+        value: https://hkstore.men/admin
+      - key: CORS_ORIGINS
+        value: https://hkstore.men,https://www.hkstore.men
+      - key: TRUST_PROXY
+        value: "true"
+      - key: DATABASE_SSL
+        value: "true"
+      - key: DATABASE_POOL_MAX
+        value: 10
+      - key: STORE_CURRENCY
+        value: USD
+      - key: BREVO_SENDER_EMAIL
+        value: orders@mail.hkstore.men
+      - key: BREVO_SENDER_NAME
+        value: Halkon
+      - key: BREVO_DAILY_LIMIT
+        value: 300
+      - key: PAYMENT_PROVIDERS
+        value: manual
+      - key: ENABLE_API_DOCS
+        value: "false"
+      - key: EMAIL_WORKER_ENABLED
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_JWT_SECRET
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false
+      - key: ADMIN_NOTIFICATION_EMAIL
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false

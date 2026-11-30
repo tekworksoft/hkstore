@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /account
+Disallow: /checkout
+Disallow: /cart
+Disallow: /orders/
+Disallow: /search
+
+Sitemap: https://hkstore.men/sitemap.xml

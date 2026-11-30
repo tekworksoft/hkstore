@@ -1,0 +1,52 @@
+let currency = 'USD';
+let locale = 'en-US';
+const moneyCache = new Map<string, Intl.NumberFormat>();
+
+export function configureLocale(next: { currency?: string; locale?: string }) {
+  if (next.currency) currency = next.currency;
+  if (next.locale) locale = next.locale;
+}
+
+export function money(amount: number | null | undefined, code = currency) {
+  const key = `${locale}:${code}`;
+  let formatter = moneyCache.get(key);
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(locale, { style: 'currency', currency: code });
+    moneyCache.set(key, formatter);
+  }
+  return formatter.format(amount ?? 0);
+}
+
+export function date(value: string | Date | null | undefined, options: Intl.DateTimeFormatOptions = { dateStyle: 'medium' }) {
+  if (!value) return '—';
+  return new Intl.DateTimeFormat(locale, options).format(new Date(value));
+}
+
+export function dateTime(value: string | Date | null | undefined) {
+  return date(value, { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+export function number(value: number | null | undefined, options?: Intl.NumberFormatOptions) {
+  return new Intl.NumberFormat(locale, options).format(value ?? 0);
+}
+
+export function percentOff(price: number, compareAt?: number | null) {
+  if (!compareAt || compareAt <= price) return 0;
+  return Math.round(((compareAt - price) / compareAt) * 100);
+}
+
+export function humanize(value: string | null | undefined) {
+  if (!value) return '';
+  const text = value.replace(/_/g, ' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+export function toCamel<T extends Record<string, unknown>>(row: T): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(row).map(([k, v]) => [k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase()), v]));
+}
+
+export function hashHue(input: string) {
+  let hash = 0;
+  for (let i = 0; i < input.length; i++) hash = (hash * 31 + input.charCodeAt(i)) | 0;
+  return Math.abs(hash) % 360;
+}
