@@ -119,16 +119,22 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
             <Link key={link.href} to={link.href} onClick={onClose}>{link.label}</Link>
           ))}
         </div>
-        {categoryTree.map((cat) => (
-          <div key={cat.id} className="stack" style={{ '--stack-gap': '8px' } as React.CSSProperties}>
-            <span className="eyebrow">{cat.name}</span>
-            <div className="mobile-nav-sub">
-              {cat.children.map((child) => (
-                <Link key={child.id} to={`/category/${child.slug}`} onClick={onClose}>{child.name}</Link>
-              ))}
-            </div>
+        {categoryTree.some((cat) => cat.children.length > 0) && (
+          <div className="stack" style={{ '--stack-gap': 'var(--space-5)' } as React.CSSProperties}>
+            {categoryTree.map((cat) => (
+              <div key={cat.id} className="stack" style={{ '--stack-gap': '8px' } as React.CSSProperties}>
+                <Link to={`/category/${cat.slug}`} onClick={onClose} className="eyebrow">{cat.name}</Link>
+                {cat.children.length > 0 && (
+                  <div className="mobile-nav-sub">
+                    {cat.children.map((child) => (
+                      <Link key={child.id} to={`/category/${child.slug}`} onClick={onClose}>{child.name}</Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
           </div>
-        ))}
+        )}
         <hr className="rule" />
         <div className="stack" style={{ '--stack-gap': '12px' } as React.CSSProperties}>
           <Link to={session ? '/account' : '/login'} onClick={onClose} className="cluster"><Icon name="user" size={18} />{session ? 'Your account' : 'Sign in or create account'}</Link>

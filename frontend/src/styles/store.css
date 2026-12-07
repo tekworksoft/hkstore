@@ -752,8 +752,11 @@
 
 .account-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: clamp(1.5rem, 4vw, 4rem); align-items: start; padding-top: var(--space-5); }
 .account-nav { display: flex; flex-direction: column; gap: 2px; position: sticky; top: calc(var(--header-h) + var(--space-4)); }
-.account-nav a { display: flex; gap: var(--space-3); align-items: center; padding: 10px 12px; border-radius: var(--radius-2); text-decoration: none; font-size: var(--step--1); font-weight: 600; color: var(--ink-2); }
-.account-nav a:hover { background: var(--paper-2); }
+.account-nav a,
+.account-nav button { display: flex; gap: var(--space-3); align-items: center; padding: 10px 12px; border-radius: var(--radius-2); text-decoration: none; font-size: var(--step--1); font-weight: 600; color: var(--ink-2); }
+.account-nav button { border: 0; background: none; cursor: pointer; width: 100%; text-align: left; font-family: inherit; }
+.account-nav a:hover,
+.account-nav button:hover { background: var(--paper-2); }
 .account-nav a.active { background: var(--ink); color: var(--paper); }
 
 @media (max-width: 860px) {

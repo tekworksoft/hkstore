@@ -42,7 +42,7 @@ export function AccountLayout() {
               {n.label}
             </NavLink>
           ))}
-          <button className="link-btn cluster" style={{ padding: '10px 12px', textDecoration: 'none' }} onClick={signOut}>
+          <button type="button" onClick={signOut}>
             <Icon name="logout" size={18} />
             Sign out
           </button>
