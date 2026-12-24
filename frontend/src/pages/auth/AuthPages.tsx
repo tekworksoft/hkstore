@@ -269,7 +269,7 @@ export function Register() {
             </Alert>
           )}
           {exists && resent && <Alert kind="info">{resent}</Alert>}
-          <IconTextField label="Full name" icon="user" autoComplete="name" placeholder="Ayesha Khan" maxLength={60} value={form.name} onValue={(name) => setForm({ ...form, name })} onBlur={blur('name')} error={show('name') ? errors.name : undefined} autoFocus />
+          <IconTextField label="Full name" icon="user" autoComplete="name" placeholder="Tom Khan" maxLength={60} value={form.name} onValue={(name) => setForm({ ...form, name })} onBlur={blur('name')} error={show('name') ? errors.name : undefined} autoFocus />
           <EmailField label="Email" autoComplete="email" placeholder="name@gmail.com" value={form.email} onValue={(email) => setForm({ ...form, email })} onBlur={blur('email')} error={show('email') ? errors.email : undefined} hint="We send order updates and your sign-in link here." />
           <PasswordField label="Password" autoComplete="new-password" placeholder="Create a password" value={form.password} onValue={(password) => setForm({ ...form, password })} onBlur={blur('password')} error={show('password') && !form.password ? errors.password : undefined} />
           {(form.password || show('password')) && <PasswordMeter password={form.password} email={form.email} />}
