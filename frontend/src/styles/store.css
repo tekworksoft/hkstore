@@ -776,6 +776,7 @@
 
 .auth-art::before { content: ''; position: absolute; width: 140%; aspect-ratio: 1; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--paper) 14%, transparent); top: -50%; right: -60%; }
 .auth-art .display { max-width: 10ch; }
+.auth-art .display em { background: linear-gradient(120deg, #ffd36e, #ffb38a); -webkit-background-clip: text; background-clip: text; }
 .auth-form { display: grid; place-items: center; padding: var(--space-7) var(--gutter); }
 .auth-form form { width: min(100%, 400px); display: flex; flex-direction: column; gap: var(--space-4); }
 
