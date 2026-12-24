@@ -47,6 +47,7 @@ const PlatformLayout = page(platformSite, 'PlatformLayout');
 const Landing = page(platformSite, 'Landing');
 const StartStore = page(platformSite, 'StartStore');
 const MyStores = page(platformSite, 'MyStores');
+const LegalPage = page(platformSite, 'LegalPage');
 const SuperAdminApp = page(() => import('@/pages/platform/SuperAdmin'), 'SuperAdminApp');
 
 const s = (node: ReactNode) => <Suspense fallback={<PageLoader />}>{node}</Suspense>;
@@ -83,6 +84,8 @@ const platformRouter = () => createBrowserRouter([
       { index: true, element: s(<Landing />) },
       { path: 'start', element: s(<StartStore />) },
       { path: 'stores', element: s(<MyStores />) },
+      { path: 'terms', element: s(<LegalPage kind="terms" />) },
+      { path: 'privacy', element: s(<LegalPage kind="privacy" />) },
       ...authRoutes,
       { path: '*', element: <NotFound /> },
     ],

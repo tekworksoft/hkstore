@@ -1,6 +1,17 @@
 import { useEffect } from 'react';
 
-const VARS = ['--ember', '--focus', '--ember-soft', '--brand-gradient', '--pink'];
+const VARS = ['--ember', '--focus', '--ember-soft', '--brand-gradient', '--pink', '--ember-ink'];
+
+export function readableInk(rgb: number[]) {
+  const [r, g, b] = rgb.map((c) => {
+    const v = c / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const contrastWhite = 1.05 / (luminance + 0.05);
+  const contrastDark = (luminance + 0.05) / 0.0545;
+  return contrastWhite >= contrastDark || contrastWhite >= 3 ? '#ffffff' : '#0b0c1a';
+}
 
 export function hexToRgb(hex: string) {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
@@ -17,6 +28,7 @@ export function useBrandColors(primary?: string | null, accent?: string | null) 
     if (rgb) {
       root.style.setProperty('--ember', primary!);
       root.style.setProperty('--focus', primary!);
+      root.style.setProperty('--ember-ink', readableInk(rgb));
       root.style.setProperty('--ember-soft', `rgb(${rgb.join(' ')} / 0.12)`);
       root.style.setProperty(
         '--brand-gradient',

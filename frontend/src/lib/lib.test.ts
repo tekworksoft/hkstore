@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildQuery } from './api';
+import { readableInk } from './brand';
 import { hashHue, humanize, money, percentOff, toCamel } from './format';
 import { srcSet } from '@/components/ui/Display';
 import { parseField } from '@/components/ui/FormFields';
@@ -49,5 +50,14 @@ describe('parseField', () => {
     expect(parseField({ name: 'n', label: 'n', type: 'tags' }, ' a, b ,,c')).toEqual(['a', 'b', 'c']);
     expect(parseField({ name: 'n', label: 'n', type: 'checkbox' }, true)).toBe(true);
     expect(parseField({ name: 'n', label: 'n', type: 'datetime' }, '')).toBeNull();
+  });
+});
+
+
+describe('readableInk', () => {
+  it('uses white text on strong brand colours and dark text on light ones', () => {
+    expect(readableInk([109, 59, 255])).toBe('#ffffff');
+    expect(readableInk([15, 157, 88])).toBe('#ffffff');
+    expect(readableInk([255, 224, 138])).toBe('#0b0c1a');
   });
 });

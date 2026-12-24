@@ -6,7 +6,7 @@ import { Button, ButtonLink } from '@/components/ui/Button';
 import { Logo } from '@/components/ui/Display';
 import { SelectField, TextField } from '@/components/ui/Field';
 import { Alert, EmptyState, PageLoader, StatusBadge } from '@/components/ui/Feedback';
-import { Icon } from '@/components/ui/Icon';
+import { Icon, IconName } from '@/components/ui/Icon';
 import { api } from '@/lib/api';
 import { date, money } from '@/lib/format';
 import { ROOT_DOMAIN } from '@/lib/tenant';
@@ -114,17 +114,131 @@ export function PlatformLayout() {
       <main id="main" tabIndex={-1}>
         <AnimatedOutlet />
       </main>
-      <footer className="pf-footer">
-        <div className="container-wide spread">
-          <Logo platform name={brand.name} src={brand.logoUrl} />
-          <div className="pf-footer-meta tiny muted">
-            {brand.supportEmail && <a href={`mailto:${brand.supportEmail}`}><Icon name="mail" size={14} /> {brand.supportEmail}</a>}
-            {brand.phone && <a href={`tel:${brand.phone.replace(/\s+/g, '')}`}><Icon name="phone" size={14} /> {brand.phone}</a>}
-            {brand.whatsapp && <a href={`https://wa.me/${brand.whatsapp.replace(/\D/g, '')}`} target="_blank" rel="noreferrer">WhatsApp {brand.whatsapp}</a>}
-            <span>© {new Date().getFullYear()} {brand.name}. {brand.footerText}</span>
+      <PlatformFooter />
+    </div>
+  );
+}
+
+function PlatformFooter() {
+  const brand = usePlatformBrand();
+  const { session } = useAuth();
+  const location = useLocation();
+  const year = new Date().getFullYear();
+  const socials = [
+    { href: brand.facebookUrl, icon: 'facebook' as IconName, label: 'Facebook' },
+    { href: brand.instagramUrl, icon: 'instagram' as IconName, label: 'Instagram' },
+    { href: brand.tiktokUrl, icon: 'tiktok' as IconName, label: 'TikTok' },
+    { href: brand.youtubeUrl, icon: 'youtube' as IconName, label: 'YouTube' },
+  ].filter((x) => x.href);
+  const wa = brand.whatsapp ? `https://wa.me/${brand.whatsapp.replace(/\D/g, '')}` : null;
+  return (
+    <footer className="pf-footer">
+      <div className="container-wide">
+        {(location.pathname !== '/' || !brand.showCta) && (
+        <div className="pf-footer-cta">
+          <div>
+            <h2>Ready to sell online?</h2>
+            <p>Open your store today. Pay by bank transfer, Easypaisa or JazzCash.</p>
           </div>
+          <ButtonLink to="/start" variant="accent" size="lg" iconRight="arrowRight">Start your store</ButtonLink>
         </div>
-      </footer>
+        )}
+        <div className="pf-footer-grid">
+          <div className="pf-footer-brand">
+            <Logo platform name={brand.name} src={brand.logoUrl} />
+            <p>{brand.tagline || brand.footerText}</p>
+            <ul className="pf-footer-contact">
+              {brand.supportEmail && <li><a href={`mailto:${brand.supportEmail}`}><Icon name="mail" size={16} /> {brand.supportEmail}</a></li>}
+              {brand.phone && <li><a href={`tel:${brand.phone.replace(/\s+/g, '')}`}><Icon name="phone" size={16} /> {brand.phone}</a></li>}
+              {wa && <li><a href={wa} target="_blank" rel="noreferrer"><Icon name="message" size={16} /> WhatsApp {brand.whatsapp}</a></li>}
+            </ul>
+            {socials.length > 0 && (
+              <div className="pf-socials">
+                {socials.map((x) => (
+                  <a key={x.label} href={x.href} target="_blank" rel="noreferrer" aria-label={x.label} title={x.label}><Icon name={x.icon} size={18} /></a>
+                ))}
+              </div>
+            )}
+          </div>
+          <nav aria-label="Product">
+            <h3>Product</h3>
+            <ul>
+              <li><SectionLink id="features">Features</SectionLink></li>
+              <li><SectionLink id="how">How it works</SectionLink></li>
+              <li><SectionLink id="pricing">Pricing</SectionLink></li>
+              <li><Link to="/start">Create a store</Link></li>
+            </ul>
+          </nav>
+          <nav aria-label="Account">
+            <h3>Account</h3>
+            <ul>
+              {session ? (
+                <>
+                  <li><Link to="/stores">My stores</Link></li>
+                  <li><Link to="/start">New store</Link></li>
+                </>
+              ) : (
+                <>
+                  <li><Link to="/login">Sign in</Link></li>
+                  <li><Link to="/register">Create account</Link></li>
+                </>
+              )}
+              <li><Link to="/forgot-password">Forgot password</Link></li>
+            </ul>
+          </nav>
+          <nav aria-label="Help and legal">
+            <h3>Help</h3>
+            <ul>
+              {brand.supportEmail && <li><a href={`mailto:${brand.supportEmail}`}>Contact support</a></li>}
+              {wa && <li><a href={wa} target="_blank" rel="noreferrer">Chat on WhatsApp</a></li>}
+              <li><Link to="/terms">Terms of service</Link></li>
+              <li><Link to="/privacy">Privacy policy</Link></li>
+            </ul>
+          </nav>
+        </div>
+        <div className="pf-footer-pay" aria-label="Ways to pay for plans">
+          <span className="tiny muted">Pay for your plan with</span>
+          <span className="pay-badge"><Icon name="card" size={14} /> Bank transfer</span>
+          <span className="pay-badge pay-easypaisa">Easypaisa</span>
+          <span className="pay-badge pay-jazzcash">JazzCash</span>
+          <span className="pay-badge"><Icon name="box" size={14} /> Cash on delivery for your shoppers</span>
+        </div>
+        <div className="pf-footer-bottom">
+          <span>© {year} {brand.name}. All rights reserved.</span>
+          <span>{brand.footerText}</span>
+        </div>
+      </div>
+    </footer>
+  );
+}
+
+function renderLegal(text: string) {
+  return text.split(/\n\s*\n/).map((block, i) => {
+    const trimmed = block.trim();
+    if (trimmed.startsWith('## ')) {
+      const [heading, ...rest] = trimmed.split('\n');
+      return (
+        <div key={i}>
+          <h2>{heading.slice(3)}</h2>
+          {rest.length > 0 && <p>{rest.join(' ')}</p>}
+        </div>
+      );
+    }
+    return <p key={i}>{trimmed}</p>;
+  });
+}
+
+export function LegalPage({ kind }: { kind: 'terms' | 'privacy' }) {
+  const brand = usePlatformBrand();
+  const title = kind === 'terms' ? 'Terms of service' : 'Privacy policy';
+  const text = (kind === 'terms' ? brand.termsText : brand.privacyText) ?? '';
+  return (
+    <div className="container section legal-page">
+      <Seo title={title} />
+      <span className="pf-pill"><Icon name="shield" size={14} /> {brand.name}</span>
+      <h1>{title}</h1>
+      <div className="legal-body">{renderLegal(text)}</div>
+      {brand.supportEmail && <p className="small muted">Questions? Email <a href={`mailto:${brand.supportEmail}`}>{brand.supportEmail}</a>.</p>}
     </div>
   );
 }

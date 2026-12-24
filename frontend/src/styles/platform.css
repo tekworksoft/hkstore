@@ -87,7 +87,7 @@
 .pf-store-stats { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--muted); }
 .pf-store-stats strong { color: var(--ink); }
 
-.pf-footer { padding: var(--space-6) 0; border-top: 1px solid var(--line); }
+
 
 @media (max-width: 900px) {
   .pf-hero-grid, .pf-start { grid-template-columns: minmax(0, 1fr); }
@@ -124,3 +124,32 @@
 }
 .website-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
 @media (max-width: 720px) { .website-grid { grid-template-columns: 1fr; } }
+
+.pf-footer { margin-top: var(--space-7); padding: 0 0 var(--space-5); border-top: 1px solid var(--line); background: linear-gradient(180deg, var(--paper), color-mix(in srgb, var(--paper-2) 70%, var(--paper))); }
+.pf-footer-cta { position: relative; overflow: hidden; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; margin: calc(var(--space-6) * -1) 0 var(--space-6); transform: translateY(calc(var(--space-6) * -0.2)); padding: clamp(22px, 4vw, 36px) clamp(22px, 4vw, 44px); border-radius: 28px; color: #fff; background: radial-gradient(60% 120% at 100% 0%, color-mix(in srgb, var(--pink, #ff3d8b) 75%, transparent), transparent 70%), linear-gradient(130deg, var(--ember), color-mix(in srgb, var(--ember) 60%, #1b1240)); box-shadow: 0 30px 60px color-mix(in srgb, var(--ember) 25%, transparent); }
+.pf-footer-cta::after { content: ''; position: absolute; right: -60px; bottom: -90px; width: 240px; height: 240px; border-radius: 50%; border: 1px solid rgb(255 255 255 / 0.25); }
+.pf-footer-cta h2 { margin: 0 0 4px; font-size: clamp(1.4rem, 2.6vw, 2rem); letter-spacing: -0.02em; }
+.pf-footer-cta p { margin: 0; opacity: 0.85; }
+.pf-footer-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr)); gap: clamp(24px, 4vw, 56px); padding: var(--space-4) 0 var(--space-6); }
+.pf-footer-brand p { margin: 14px 0 16px; color: var(--muted); max-width: 34ch; }
+.pf-footer h3 { margin: 6px 0 14px; font-size: var(--step--2); font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.pf-footer nav ul, .pf-footer-contact { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.pf-footer nav a, .pf-footer-contact a { color: var(--ink); text-decoration: none; font-weight: 600; font-size: var(--step--1); display: inline-flex; align-items: center; gap: 8px; transition: color var(--dur-1), transform var(--dur-1); }
+.pf-footer nav a:hover, .pf-footer-contact a:hover { color: var(--ember); transform: translateX(3px); }
+.pf-footer-contact a svg { color: var(--ember); }
+.pf-socials { display: flex; gap: 8px; margin-top: 18px; }
+.pf-socials a { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); transition: all var(--dur-2); }
+.pf-socials a:hover { background: var(--ember); border-color: var(--ember); color: #fff; transform: translateY(-3px); }
+.pf-footer-pay { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 16px 0; border-top: 1px solid var(--line); }
+.pay-badge { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); font-size: var(--step--2); font-weight: 700; }
+.pay-easypaisa { color: #0a8f3c; border-color: color-mix(in srgb, #0a8f3c 35%, var(--line)); }
+.pay-jazzcash { color: #c8102e; border-color: color-mix(in srgb, #c8102e 35%, var(--line)); }
+.pf-footer-bottom { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding-top: 16px; border-top: 1px solid var(--line); font-size: var(--step--2); color: var(--muted); }
+@media (max-width: 900px) { .pf-footer-grid { grid-template-columns: 1fr 1fr; } .pf-footer-brand { grid-column: 1 / -1; } }
+@media (max-width: 520px) { .pf-footer-grid { grid-template-columns: 1fr 1fr; gap: 24px 16px; } .pf-footer-cta .btn { width: 100%; justify-content: center; } }
+
+.legal-page { max-width: 760px; }
+.legal-page h1 { margin: 14px 0 24px; font-size: clamp(2rem, 4vw, 2.8rem); letter-spacing: -0.03em; }
+.legal-body { display: grid; gap: 18px; margin-bottom: 28px; }
+.legal-body h2 { margin: 10px 0 6px; font-size: var(--step-1); }
+.legal-body p { margin: 0; color: var(--ink-2, var(--ink)); line-height: 1.7; }

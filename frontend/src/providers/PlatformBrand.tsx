@@ -45,6 +45,12 @@ export interface PlatformSettings {
   ctaButton?: string;
   showCta?: boolean;
   footerText?: string;
+  facebookUrl?: string;
+  instagramUrl?: string;
+  tiktokUrl?: string;
+  youtubeUrl?: string;
+  termsText?: string;
+  privacyText?: string;
   graceDays?: number;
 }
 
@@ -54,7 +60,7 @@ export interface PublicInfo {
   rootDomain: string;
 }
 
-export const LANDING_DEFAULTS: Required<Omit<PlatformSettings, 'graceDays' | 'supportEmail' | 'phone' | 'whatsapp' | 'logoUrl' | 'faviconUrl' | 'announcement'>> = {
+export const LANDING_DEFAULTS: Required<Omit<PlatformSettings, 'graceDays' | 'supportEmail' | 'phone' | 'whatsapp' | 'logoUrl' | 'faviconUrl' | 'announcement' | 'facebookUrl' | 'instagramUrl' | 'tiktokUrl' | 'youtubeUrl'>> = {
   name: PLATFORM_NAME,
   tagline: 'Apna online store kholo, minutes mein.',
   primaryColor: '#6d3bff',
@@ -94,6 +100,40 @@ export const LANDING_DEFAULTS: Required<Omit<PlatformSettings, 'graceDays' | 'su
   ctaButton: 'Start now',
   showCta: true,
   footerText: 'Online stores made simple.',
+  termsText: `## Using the service
+By creating an account or a store you agree to these terms. You must give correct information and keep your password safe. You are responsible for everything done with your account.
+
+## Your store
+You own your store, your products and your customer data. You must only sell products you are allowed to sell under the laws of Pakistan and the country you ship to, and you are responsible for your prices, delivery, returns and customer service.
+
+## Plans and payments
+Plans are paid in advance by bank transfer, Easypaisa or JazzCash. A store opens after we verify the payment. If a plan is not renewed, the store is paused; your data is kept so you can renew later. Payments are not refundable once the plan period has started, unless the law requires it.
+
+## Acceptable use
+Do not use the service for illegal, harmful, misleading or fake products, for spam, or to attack or overload our systems. We may pause or close stores that break these rules.
+
+## Availability and liability
+We work hard to keep the service online but cannot promise it will never be interrupted. As far as the law allows, we are not liable for indirect losses such as lost sales or profits.
+
+## Changes
+We may update these terms. We will tell you about important changes by email or in your dashboard.`,
+  privacyText: `## What we collect
+Your name, email address, phone number and the details you add to your store, such as products, orders and customers. We also keep basic technical logs to keep the service secure.
+
+## How we use it
+To run your account and store, send order and account emails, verify plan payments, prevent fraud and improve the service. We do not sell your personal data.
+
+## Who we share it with
+Only with services we need to run the platform, such as hosting, database and email delivery providers, and only for that purpose. We may share information when the law requires it.
+
+## Shoppers
+Store owners decide what they do with their customers' data and are responsible for it. Shoppers can contact the store directly about their data.
+
+## Keeping your data safe
+Passwords are encrypted, connections use HTTPS and only authorised people can access the systems.
+
+## Your choices
+You can update your details at any time and ask us to delete your account by contacting us.`,
 };
 
 export type LandingSettings = typeof LANDING_DEFAULTS & PlatformSettings;

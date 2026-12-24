@@ -187,8 +187,19 @@ export function WebsiteSettingsPage() {
           {field('ctaText', 'Text')}
         </Section>
 
-        <Section title="Footer">
+        <Section title="Footer and social links" description="Shown at the bottom of every page of the platform site. Leave a link empty to hide its icon.">
           {field('footerText', 'Footer text')}
+          <div className="website-grid">
+            {field('facebookUrl', 'Facebook page link', { placeholder: 'https://facebook.com/…' })}
+            {field('instagramUrl', 'Instagram link', { placeholder: 'https://instagram.com/…' })}
+            {field('tiktokUrl', 'TikTok link', { placeholder: 'https://tiktok.com/@…' })}
+            {field('youtubeUrl', 'YouTube link', { placeholder: 'https://youtube.com/@…' })}
+          </div>
+        </Section>
+
+        <Section title="Terms and privacy" description="Shown at /terms and /privacy and linked from sign-up. Start a heading with ## and leave an empty line between paragraphs. Have these reviewed by a lawyer before launch.">
+          <TextArea label="Terms of service" rows={10} value={String(value.termsText ?? '')} onChange={(e) => set({ termsText: e.target.value })} />
+          <TextArea label="Privacy policy" rows={10} value={String(value.privacyText ?? '')} onChange={(e) => set({ privacyText: e.target.value })} />
         </Section>
 
         <div className="cluster" style={{ justifyContent: 'flex-end' }}>{actions}</div>
