@@ -8,18 +8,17 @@ import { AppModule } from './app.module';
 import { configureApp } from './bootstrap';
 import { AppConfig } from './config/app-config';
 
-function loadEnvFile() {
-  const file = resolve(process.cwd(), '.env');
-  if (existsSync(file)) {
+function loadEnvFiles() {
+  const files = ['.env.local', '.env'].map((name) => resolve(process.cwd(), name)).filter((file) => existsSync(file));
+  for (const file of files) {
     process.loadEnvFile(file);
     console.log(`Loaded settings from ${file}`);
-  } else {
-    console.warn(`No .env file found at ${file}. Copy .env.example to .env in this folder and fill it in.`);
   }
+  if (!files.length) console.warn(`No .env file found in ${process.cwd()}. Copy .env.example to .env in this folder and fill it in.`);
 }
 
 async function bootstrap() {
-  loadEnvFile();
+  loadEnvFiles();
   const production = process.env.NODE_ENV === 'production';
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     rawBody: true,
