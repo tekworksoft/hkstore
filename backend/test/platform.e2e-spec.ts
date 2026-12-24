@@ -397,7 +397,11 @@ describe('Multi-store platform (e2e)', () => {
     const bakery = await as(http.post('/admin/setup/kits')).send({ kit: 'bakery', products: true, shipping: false }).expect(201);
     expect(bakery.body.categories).toBe(23);
     expect(bakery.body.products).toBe(6);
+    const library = await as(http.get('/admin/setup/library')).expect(200);
+    expect(library.body.groups.length).toBeGreaterThanOrEqual(40);
+    expect(library.body.groups.find((g: any) => g.id === 'shoes').keywords).toContain('jootay');
     const kits = await as(http.get('/admin/setup/kits')).expect(200);
+    expect(kits.body.current).toBe('bakery');
     expect(kits.body.kits.map((k: any) => k.id)).toEqual(expect.arrayContaining(['bakery', 'pharmacy', 'fresh', 'books', 'kids', 'sports', 'pets', 'jewellery']));
   });
 });

@@ -11,6 +11,7 @@ import { slugify } from '../../common/utils/text';
 import { SettingsService } from '../content/settings.service';
 import { ProductsModule } from '../products/products.module';
 import { ProductsService } from '../products/products.service';
+import { CATEGORY_LIBRARY } from './category-library';
 import { kitById, STARTER_KITS } from './starter-kits';
 
 export const SAMPLE_TAG = 'sample';
@@ -25,7 +26,7 @@ class ApplyKitDto {
 }
 
 class BulkCategoriesDto {
-  @ApiProperty({ description: 'One category per line. Use "Parent > Child" for sub-categories.' }) @IsString() @MaxLength(10000) text: string;
+  @ApiProperty({ description: 'One category per line. Use "Parent > Child" for sub-categories.' }) @IsString() @MaxLength(30000) text: string;
 }
 
 @Injectable()
@@ -61,7 +62,7 @@ export class SetupService {
   }
 
   async bulkCategories(store: StoreContext, text: string, actor: AuthUser, ip: string | null) {
-    const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 200);
+    const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 500);
     let created = 0;
     const names: string[] = [];
     await this.db.transaction(async (tx) => {
@@ -206,6 +207,11 @@ export class SetupController {
   async kits(@CurrentStore() store: StoreContext) {
     const [samples, current] = await Promise.all([this.setup.sampleCount(store), this.setup.currentKit(store)]);
     return { kits: this.setup.kits(), samples, current };
+  }
+
+  @Get('library')
+  library() {
+    return { groups: CATEGORY_LIBRARY };
   }
 
   @Post('kits')
