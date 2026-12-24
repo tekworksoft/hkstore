@@ -501,3 +501,9 @@
 @media (max-width: 520px) { .quick-grid { grid-template-columns: 1fr; } }
 .wiz-way[data-best='true'] { border-color: color-mix(in srgb, var(--success, #16a34a) 45%, var(--line)); }
 .wiz-way strong .badge { margin-left: 6px; vertical-align: middle; }
+.bulk-kit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 14px; background: var(--ember-soft); }
+.bulk-kit .field-label { margin: 0; }
+.bulk-kit .select { width: auto; }
+.bulk-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-height: 150px; overflow: auto; }
+.bulk-chip { min-height: 28px; padding: 0 10px; font-size: var(--step--2); transition: all var(--dur-1); }
+.bulk-chip[aria-pressed='true'] { text-decoration: none; }

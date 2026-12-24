@@ -43,6 +43,7 @@ export class SetupService {
       label: k.label,
       description: k.description,
       categories: k.categories.flatMap((c) => [c.name, ...(c.children ?? [])]),
+      tree: k.categories.map((c) => ({ name: c.name, children: c.children ?? [] })),
       products: k.products.map((p) => p.title),
       shipping: k.shipping.map((s) => s.name),
     }));
@@ -184,6 +185,11 @@ export class SetupService {
     return { removed };
   }
 
+  async currentKit(store: StoreContext) {
+    const setup = await this.settings.get<{ kit?: string }>(store.id, 'setup', {});
+    return setup.kit ?? null;
+  }
+
   async sampleCount(store: StoreContext) {
     return (await this.db.one<{ n: number }>(`select count(*)::int as n from products where store_id = $1 and $2 = any(tags)`, [store.id, SAMPLE_TAG])).n;
   }
@@ -198,7 +204,8 @@ export class SetupController {
 
   @Get('kits')
   async kits(@CurrentStore() store: StoreContext) {
-    return { kits: this.setup.kits(), samples: await this.setup.sampleCount(store) };
+    const [samples, current] = await Promise.all([this.setup.sampleCount(store), this.setup.currentKit(store)]);
+    return { kits: this.setup.kits(), samples, current };
   }
 
   @Post('kits')
