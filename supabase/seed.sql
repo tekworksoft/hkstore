@@ -1,4 +1,8 @@
-insert into public.store_settings (key, value, is_public) values
+create schema if not exists store;
+create schema if not exists extensions;
+set search_path to store, public, extensions;
+
+insert into store.store_settings (key, value, is_public) values
 ('store', jsonb_build_object(
   'name', 'Halkon',
   'tagline', 'Made to be kept.',
@@ -74,21 +78,21 @@ insert into public.store_settings (key, value, is_public) values
 ('checkout', jsonb_build_object('guestCheckout', true, 'lowStockAlertEmail', 'ops@hkstore.men'), false)
 on conflict (key) do nothing;
 
-insert into public.shipping_methods (name, description, rate, free_over, min_days, max_days, countries, sort_order) values
+insert into store.shipping_methods (name, description, rate, free_over, min_days, max_days, countries, sort_order) values
 ('Standard', 'Tracked delivery', 6.00, 150.00, 3, 7, '{}', 1),
 ('Express', 'Priority tracked delivery', 18.00, null, 1, 3, '{}', 2)
 on conflict do nothing;
 
-insert into public.tax_rates (name, country, region, rate, applies_to_shipping) values
+insert into store.tax_rates (name, country, region, rate, applies_to_shipping) values
 ('Sales tax', 'US', null, 0.0000, false)
 on conflict do nothing;
 
-insert into public.discounts (code, description, type, value, min_subtotal, is_active) values
+insert into store.discounts (code, description, type, value, min_subtotal, is_active) values
 ('WELCOME10', '10% off your first order', 'percentage', 10, 0, true),
 ('FREESHIP', 'Free shipping on any order', 'free_shipping', 0, 50, true)
 on conflict (code) do nothing;
 
-insert into public.email_templates (key, name, subject, html) values
+insert into store.email_templates (key, name, subject, html) values
 ('welcome', 'Welcome', 'Welcome to {{storeName}}', '<h1>Welcome, {{name}}.</h1><p>Your {{storeName}} account is ready. Save addresses, track orders and keep a wishlist of things worth keeping.</p><p><a class="btn" href="{{siteUrl}}/shop">Start browsing</a></p>'),
 ('order_confirmation', 'Order confirmation', 'Order #{{orderNumber}} received', '<h1>Thank you for your order.</h1><p>We have received order <strong>#{{orderNumber}}</strong>.</p>{{{itemsTable}}}<p>Total: <strong>{{total}}</strong></p><p><a class="btn" href="{{orderUrl}}">View your order</a></p>'),
 ('payment_confirmation', 'Payment confirmation', 'Payment received for order #{{orderNumber}}', '<h1>Payment confirmed.</h1><p>We received your payment of <strong>{{total}}</strong> for order #{{orderNumber}}. We are preparing it now.</p><p><a class="btn" href="{{orderUrl}}">View your order</a></p>'),
@@ -103,14 +107,14 @@ insert into public.email_templates (key, name, subject, html) values
 ('low_stock', 'Low stock alert', 'Low stock: {{sku}}', '<h1>Low stock alert</h1><p><strong>{{title}}</strong> ({{sku}}) has <strong>{{stock}}</strong> units left.</p><p><a class="btn" href="{{adminUrl}}">Manage inventory</a></p>')
 on conflict (key) do nothing;
 
-insert into public.categories (name, slug, description, sort_order) values
+insert into store.categories (name, slug, description, sort_order) values
 ('Apparel', 'apparel', 'Garments cut from honest cloth.', 1),
 ('Accessories', 'accessories', 'The details that carry the day.', 2),
 ('Grooming', 'grooming', 'Daily rituals, done properly.', 3),
 ('Home', 'home', 'Objects for the spaces you return to.', 4)
 on conflict (slug) do nothing;
 
-insert into public.categories (name, slug, parent_id, sort_order)
+insert into store.categories (name, slug, parent_id, sort_order)
 select v.name, v.slug, c.id, v.sort_order
 from (values
   ('Shirts', 'shirts', 'apparel', 1),
@@ -120,10 +124,10 @@ from (values
   ('Leather goods', 'leather-goods', 'accessories', 2),
   ('Watches', 'watches', 'accessories', 3)
 ) as v(name, slug, parent, sort_order)
-join public.categories c on c.slug = v.parent
+join store.categories c on c.slug = v.parent
 on conflict (slug) do nothing;
 
-insert into public.collections (title, slug, description, is_featured, sort_order) values
+insert into store.collections (title, slug, description, is_featured, sort_order) values
 ('The Winter Edit', 'winter-edit', 'Warmth without bulk. Layers that work together.', true, 1),
 ('Everyday Carry', 'everyday-carry', 'What goes in the pocket, every single day.', true, 2),
 ('Gift Guide', 'gift-guide', 'Considered gifts that will actually be used.', true, 3)
@@ -148,17 +152,17 @@ with data(title, slug, cat, brand, price, compare_at, featured, bestseller, tags
   ('Ribbed Beanie', 'ribbed-beanie', 'knitwear', 'Halkon', 38.00, null, false, false, array['merino','hat'], array['Colour'], 'A close-fitting rib beanie in recycled merino with a deep turn-up.', array['winter-edit'], 120)
 ),
 inserted as (
-  insert into public.products (title, slug, category_id, brand, price, compare_at_price, is_featured, is_bestseller, tags, option_names, description, status, published_at, sales_count)
+  insert into store.products (title, slug, category_id, brand, price, compare_at_price, is_featured, is_bestseller, tags, option_names, description, status, published_at, sales_count)
   select d.title, d.slug, c.id, d.brand, d.price, d.compare_at, d.featured, d.bestseller, d.tags, d.options, d.description, 'active', now() - (random() * interval '60 days'), d.sales
-  from data d join public.categories c on c.slug = d.cat
+  from data d join store.categories c on c.slug = d.cat
   on conflict (slug) do nothing
   returning id, slug, option_names
 )
-insert into public.product_collections (product_id, collection_id)
+insert into store.product_collections (product_id, collection_id)
 select i.id, col.id
 from inserted i
 join data d on d.slug = i.slug
-join public.collections col on col.slug = any(d.collections)
+join store.collections col on col.slug = any(d.collections)
 on conflict do nothing;
 
 with opts as (
@@ -176,10 +180,10 @@ with opts as (
       else array[null::text]
     end as colours,
     (select n from unnest(p.option_names) n where n <> 'Size' limit 1) as second_name
-  from public.products p
-  where not exists (select 1 from public.product_variants v where v.product_id = p.id)
+  from store.products p
+  where not exists (select 1 from store.product_variants v where v.product_id = p.id)
 )
-insert into public.product_variants (product_id, sku, title, options, stock, position)
+insert into store.product_variants (product_id, sku, title, options, stock, position)
 select o.id,
   upper(left(regexp_replace(o.slug, '[^a-z]', '', 'g'), 8)) || '-' || coalesce(upper(left(s, 4)), 'OS') || '-' || coalesce(upper(left(c, 3)), 'STD'),
   coalesce(nullif(concat_ws(' / ', s, c), ''), 'Default'),
@@ -191,6 +195,6 @@ cross join lateral unnest(o.sizes) with ordinality as sz(s, si)
 cross join lateral unnest(o.colours) with ordinality as cl(c, ci)
 on conflict (sku) do nothing;
 
-insert into public.banners (title, subtitle, link_url, cta_label, placement, sort_order) values
+insert into store.banners (title, subtitle, link_url, cta_label, placement, sort_order) values
 ('Free shipping over $150', 'On every standard order, everywhere we ship.', '/policies/shipping', 'Learn more', 'announcement', 1)
 on conflict do nothing;

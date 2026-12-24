@@ -17,7 +17,7 @@ Prices are indicative. Confirm them on each provider's pricing page.
 ## 1. Supabase
 
 1. Create a project (choose the region closest to your customers and to the API region).
-2. Apply the schema. Either:
+2. Apply the schema. Everything is created in its own `store` schema, so it can share a project with another app's `public` tables without conflicts. Either:
    - with the [Supabase CLI](https://supabase.com/docs/guides/cli): `supabase link --project-ref <ref>` and then `supabase db push`, or
    - in **SQL Editor**, run each file in `supabase/migrations/` in filename order.
 3. Load the starter data: run `supabase/seed.sql` (settings, policies, email templates, shipping, tax, two discount codes and demo products). Delete the demo products in the admin once your real catalogue is in.
@@ -30,7 +30,7 @@ Prices are indicative. Confirm them on each provider's pricing page.
 9. Storage buckets `product-media` and `store-media` are created by migration 4 (public read, 5 MB limit, image MIME types only, staff-only writes).
 10. **Create the first admin:** register on the storefront, verify the email, then in SQL Editor run:
     ```sql
-    update public.profiles set role = 'admin' where email = 'you@example.com';
+    update store.profiles set role = 'admin' where email = 'you@example.com';
     ```
 
 ## 2. API on Render

@@ -47,6 +47,9 @@ export class DatabaseService extends SqlExecutor implements OnModuleDestroy {
       statement_timeout: 15_000,
       application_name: 'halkon-api',
     });
+    pool.on('connect', (client) => {
+      client.query('set search_path to store, public, extensions').catch(() => undefined);
+    });
     super(pool);
     this.pool = pool;
   }

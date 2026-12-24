@@ -38,7 +38,7 @@ Open http://localhost:5173 and API docs at http://localhost:4000/docs. The local
 Make an account an administrator:
 
 ```bash
-psql "$DATABASE_URL" -c "update profiles set role = 'admin' where email = 'you@example.com';"
+psql "$DATABASE_URL" -c "update store.profiles set role = 'admin' where email = 'you@example.com';"
 ```
 
 ## Tests

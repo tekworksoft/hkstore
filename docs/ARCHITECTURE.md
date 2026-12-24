@@ -64,7 +64,7 @@ src/
 
 ## Database
 
-32 tables, all with RLS. Main relationships:
+32 tables in a dedicated `store` schema (the API sets `search_path` to `store, public, extensions`), all with RLS, so the store can share a Supabase project with other apps. Main relationships:
 
 `profiles` 1─* `addresses`, `orders`, `reviews`, `wishlist_items` · `categories` (self-referencing tree) 1─* `products` *─* `collections` · `products` 1─* `product_variants` 1─* `inventory_movements` · `orders` 1─* `order_items`, `order_events`, `payments`, `refunds` · `discounts` 1─* `orders`.
 
