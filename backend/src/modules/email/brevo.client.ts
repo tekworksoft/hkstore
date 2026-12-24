@@ -21,6 +21,9 @@ export function explainBrevoError(message: string) {
   if (m.includes('unrecognised ip') || m.includes('unrecognized ip') || m.includes('authorised ip') || m.includes('authorized ip')) {
     return 'Brevo blocked the request because it came from a new IP address. In Brevo open Settings → Security → Authorised IPs and either add this server\'s IP or turn the IP restriction off, then try again.';
   }
+  if (m.includes('not authorized for resource') || m.includes('permission_denied')) {
+    return 'Your Brevo API key is not allowed to send transactional email. In Brevo open SMTP & API → API Keys and give the key the Transactional → Email permission (or create a new key with full access), update BREVO_API_KEY and restart the API.';
+  }
   if (m.includes('key not found') || m.includes('unauthorized') || m.includes('responded 401')) {
     return 'Brevo did not accept BREVO_API_KEY. Use an API key from SMTP & API → API Keys (it starts with xkeysib-), not the SMTP key (xsmtpsib-), then restart the API.';
   }
