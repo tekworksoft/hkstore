@@ -74,6 +74,8 @@ const authRoutes = [
   { path: 'forgot-password', element: s(<ForgotPassword />) },
   { path: 'reset-password', element: s(<ResetPassword />) },
   { path: 'auth/confirm', element: s(<ConfirmEmail />) },
+  { path: 'signup', element: <Navigate to="/register" replace /> },
+  { path: 'signin', element: <Navigate to="/login" replace /> },
 ];
 
 const platformRouter = () => createBrowserRouter([
@@ -129,6 +131,7 @@ const storeRouter = () => createBrowserRouter([
           { path: 'support', element: s(<AccountSupport />) },
         ],
       },
+      { path: 'wishlist', element: <Navigate to="/account/wishlist" replace /> },
       { path: '*', element: <NotFound /> },
     ],
   },

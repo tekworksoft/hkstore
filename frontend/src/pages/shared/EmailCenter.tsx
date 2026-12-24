@@ -37,8 +37,8 @@ export interface EmailStatus {
 }
 
 export const EMAIL_GROUPS: { id: string; title: string; description: string; match: (key: string) => boolean }[] = [
-  { id: 'customer', title: 'Customer emails', description: 'Sent to shoppers when they order, pay, get a shipment or a refund.', match: (k) => !k.startsWith('platform_') && !k.startsWith('admin_') && k !== 'low_stock' },
-  { id: 'owner', title: 'Store owner alerts', description: 'Sent to the store owner about new orders, messages and low stock.', match: (k) => k.startsWith('admin_') || k === 'low_stock' },
+  { id: 'customer', title: 'Customer emails', description: 'Sent to shoppers when they order, pay, get a shipment or a refund.', match: (k) => !k.startsWith('platform_') && !k.startsWith('admin_') && k !== 'low_stock' && k !== 'team_added' },
+  { id: 'owner', title: 'Store owner alerts', description: 'Sent to the store owner about new orders, messages and low stock.', match: (k) => k.startsWith('admin_') || k === 'low_stock' || k === 'team_added' },
   { id: 'platform', title: 'Platform emails', description: 'Sent by the platform to store owners and the platform team about stores, plans and payments.', match: (k) => k.startsWith('platform_') },
 ];
 

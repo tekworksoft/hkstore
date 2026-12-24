@@ -58,7 +58,7 @@ export const RESOURCES: CrudConfig[] = [
   },
   {
     path: 'plans', table: 'plans', entity: 'Plan', platform: true,
-    columns: ['name', 'description', 'price', 'currency', 'duration_days', 'max_products', 'max_staff', 'custom_domain', 'features', 'is_active', 'sort_order'],
+    columns: ['name', 'description', 'price', 'currency', 'duration_days', 'max_products', 'max_staff', 'custom_domain', 'is_trial', 'features', 'is_active', 'sort_order'],
     createDto: dto.PlanDto, updateDto: dto.UpdatePlanDto,
     searchColumns: ['name'],
     select: `*, (select count(*)::int from stores s where s.plan_id = plans.id) as store_count`,

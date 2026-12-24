@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildQuery } from './api';
 import { readableInk } from './brand';
-import { hashHue, humanize, money, percentOff, toCamel } from './format';
+import { hashHue, humanize, money, percentOff, period, toCamel } from './format';
 import { srcSet } from '@/components/ui/Display';
 import { parseField } from '@/components/ui/FormFields';
 
@@ -59,5 +59,15 @@ describe('readableInk', () => {
     expect(readableInk([109, 59, 255])).toBe('#ffffff');
     expect(readableInk([15, 157, 88])).toBe('#ffffff');
     expect(readableInk([255, 224, 138])).toBe('#0b0c1a');
+  });
+});
+
+
+describe('period', () => {
+  it('names plan lengths in plain words', () => {
+    expect(period(30)).toBe('month');
+    expect(period(365)).toBe('year');
+    expect(period(14)).toBe('2 weeks');
+    expect(period(10)).toBe('10 days');
   });
 });

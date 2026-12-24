@@ -4,15 +4,15 @@ import { Button } from '@/components/ui/Button';
 import { DataTable } from '@/components/ui/DataTable';
 import { SelectField, TextField } from '@/components/ui/Field';
 import { Alert, PageLoader, StatusBadge, useToast } from '@/components/ui/Feedback';
-import { Icon } from '@/components/ui/Icon';
+import { Icon, IconName } from '@/components/ui/Icon';
 import { api } from '@/lib/api';
-import { date, dateTime, money } from '@/lib/format';
+import { date, dateTime, money, period } from '@/lib/format';
 import { PaymentMethod, Plan, StoreStatus } from '@/lib/types';
 import { useAuth } from '@/providers/AuthProvider';
 import { AdminPageHead } from './shared';
 
 interface BillingData {
-  store: { id: string; slug: string; name: string; status: StoreStatus; current_period_end: string | null; suspended_reason: string | null; plan_id: string | null; plan_name: string | null; plan_price: number | null; plan_currency: string | null };
+  store: { id: string; slug: string; name: string; status: StoreStatus; current_period_end: string | null; suspended_reason: string | null; plan_id: string | null; plan_name: string | null; plan_price: number | null; plan_currency: string | null; is_trial?: boolean; max_products: number | null; max_staff: number | null; custom_domain_allowed: boolean; product_count: number; staff_count: number };
   payments: { id: string; amount: number; currency: string; method: string; reference: string | null; status: string; review_note: string | null; created_at: string; period_end: string | null; plan_name: string | null; has_receipt: boolean }[];
   plans: Plan[];
   paymentMethods: { instructions?: string; methods: PaymentMethod[] };
@@ -100,13 +100,15 @@ export function Billing() {
       <div className="billing-status" data-kind={copy.kind}>
         <div className="stack" style={{ '--stack-gap': '4px' } as React.CSSProperties}>
           <strong>{copy.title}</strong>
-          <span className="small">{data.store.suspended_reason && data.store.status === 'suspended' ? data.store.suspended_reason : copy.body}</span>
+          <span className="small">{data.store.suspended_reason && data.store.status === 'suspended' ? data.store.suspended_reason : data.store.is_trial && data.store.status === 'active' ? 'You are on the free trial. Choose a paid plan below before it ends to keep your store open.' : copy.body}</span>
         </div>
         <div className="billing-status-meta small">
           <span>Plan: <strong>{data.store.plan_name ?? '—'}</strong></span>
-          {data.store.current_period_end && <span>{data.store.status === 'active' ? 'Renews' : 'Ended'}: <strong>{date(data.store.current_period_end)}</strong></span>}
+          {data.store.current_period_end && <span>{data.store.status === 'active' ? (data.store.is_trial ? 'Trial ends' : 'Renews') : 'Ended'}: <strong>{date(data.store.current_period_end)}</strong></span>}
         </div>
       </div>
+
+      <PlanUsage store={data.store} />
 
       {isAdmin && !waiting && (
         <form className="billing-grid" onSubmit={onSubmit}>
@@ -118,7 +120,7 @@ export function Billing() {
                   <input type="radio" name="plan" value={p.id} checked={p.id === planId} onChange={() => setPlanId(p.id)} />
                   <span className="stack" style={{ '--stack-gap': '2px' } as React.CSSProperties}>
                     <strong>{p.name}</strong>
-                    <span className="tiny muted">{p.duration_days} days · {p.max_products ? `${p.max_products} products` : 'Unlimited products'}</span>
+                    <span className="tiny muted">per {period(p.duration_days)} · {p.max_products ? `${p.max_products.toLocaleString()} products` : 'Unlimited products'} · {p.max_staff === null || p.max_staff === undefined ? 'unlimited team' : p.max_staff === 0 ? 'no team' : `${p.max_staff} team`} · {p.custom_domain ? 'own domain' : 'free address only'}</span>
                   </span>
                   <strong className="billing-plan-price">{money(p.price, p.currency)}</strong>
                 </label>
@@ -191,6 +193,39 @@ export function Billing() {
         empty={<p className="muted small" style={{ padding: 16 }}>No payments yet.</p>}
       />
     </>
+  );
+}
+
+function UsageMeter({ label, used, limit, icon }: { label: string; used: number; limit: number | null; icon: IconName }) {
+  const pct = limit === null ? 8 : limit === 0 ? 100 : Math.min(100, (used / limit) * 100);
+  const tone = limit !== null && used >= limit ? 'full' : pct >= 80 ? 'near' : 'ok';
+  return (
+    <div className="usage" data-tone={tone}>
+      <span className="usage-icon"><Icon name={icon} size={16} /></span>
+      <div className="usage-body">
+        <span className="usage-label">{label}</span>
+        <strong>{used.toLocaleString()} <small>/ {limit === null ? 'unlimited' : limit.toLocaleString()}</small></strong>
+        <div className="meter"><i style={{ width: `${pct}%` }} /></div>
+      </div>
+    </div>
+  );
+}
+
+function PlanUsage({ store }: { store: BillingData['store'] }) {
+  if (!store.plan_id) return null;
+  return (
+    <div className="usage-grid">
+      <UsageMeter label="Products" icon="tag" used={store.product_count} limit={store.max_products} />
+      <UsageMeter label="Team members" icon="users" used={store.staff_count} limit={store.max_staff} />
+      <div className="usage" data-tone={store.custom_domain_allowed ? 'ok' : 'near'}>
+        <span className="usage-icon"><Icon name="globe" size={16} /></span>
+        <div className="usage-body">
+          <span className="usage-label">Own domain</span>
+          <strong>{store.custom_domain_allowed ? 'Included' : 'Not included'}</strong>
+          <span className="tiny muted">{store.custom_domain_allowed ? 'Connect it under Domain.' : 'Upgrade to Business to use yourname.pk.'}</span>
+        </div>
+      </div>
+    </div>
   );
 }
 

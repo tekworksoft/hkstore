@@ -102,6 +102,7 @@ export class PlanDto {
   @ApiPropertyOptional() @IsOptional() @ValidateIf((_, v) => v !== null) @IsInt() @Min(1) maxProducts?: number | null;
   @ApiPropertyOptional() @IsOptional() @ValidateIf((_, v) => v !== null) @IsInt() @Min(0) maxStaff?: number | null;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() customDomain?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() isTrial?: boolean;
   @ApiPropertyOptional({ type: [String] }) @IsOptional() @IsArray() @IsString({ each: true }) @MaxLength(120, { each: true }) features?: string[];
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isActive?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsInt() sortOrder?: number;

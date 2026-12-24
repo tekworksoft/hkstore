@@ -249,6 +249,7 @@ export interface Plan {
   max_products: number | null;
   max_staff: number | null;
   custom_domain: boolean;
+  is_trial?: boolean;
   features: string[];
 }
 

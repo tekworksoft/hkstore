@@ -50,3 +50,12 @@ export function hashHue(input: string) {
   for (let i = 0; i < input.length; i++) hash = (hash * 31 + input.charCodeAt(i)) | 0;
   return Math.abs(hash) % 360;
 }
+
+export function period(days: number) {
+  if (days >= 28 && days <= 31) return 'month';
+  if (days >= 89 && days <= 92) return '3 months';
+  if (days >= 180 && days <= 184) return '6 months';
+  if (days >= 365 && days <= 366) return 'year';
+  if (days % 7 === 0 && days < 28) return days === 7 ? 'week' : `${days / 7} weeks`;
+  return `${days} days`;
+}

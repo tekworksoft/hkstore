@@ -8,7 +8,7 @@ import { SelectField, TextField } from '@/components/ui/Field';
 import { Alert, EmptyState, PageLoader, StatusBadge } from '@/components/ui/Feedback';
 import { Icon, IconName } from '@/components/ui/Icon';
 import { api } from '@/lib/api';
-import { date, money } from '@/lib/format';
+import { date, money, period } from '@/lib/format';
 import { ROOT_DOMAIN } from '@/lib/tenant';
 import { usePlatformBrand, usePlatformInfo } from '@/providers/PlatformBrand';
 import { OwnedStore, Plan } from '@/lib/types';
@@ -134,7 +134,7 @@ function PlatformFooter() {
   return (
     <footer className="pf-footer">
       <div className="container-wide">
-        {(location.pathname !== '/' || !brand.showCta) && (
+        {!(location.pathname === '/' ? brand.showCta : /^\/(start|stores|login|register|forgot-password|reset-password|auth)/.test(location.pathname)) && (
         <div className="pf-footer-cta">
           <div>
             <h2>Ready to sell online?</h2>
@@ -332,14 +332,21 @@ export function Landing() {
   );
 }
 
+function featuredIndex(plans: Plan[]) {
+  const paid = plans.map((p, i) => ({ p, i })).filter(({ p }) => Number(p.price) > 0);
+  const withDomain = paid.find(({ p }) => p.custom_domain);
+  return (withDomain ?? paid[1] ?? paid[0])?.i ?? -1;
+}
+
 export function PlanCards({ plans, action, selected, onSelect }: { plans: Plan[]; action?: (p: Plan & { sort: number }) => React.ReactNode; selected?: string; onSelect?: (id: string) => void }) {
+  const featured = featuredIndex(plans);
   return (
     <div className="pf-plans">
       {plans.map((plan, i) => (
         <div
           key={plan.id}
           className="pf-plan"
-          data-featured={i === 1}
+          data-featured={i === featured}
           data-selected={selected === plan.id}
           role={onSelect ? 'radio' : undefined}
           aria-checked={onSelect ? selected === plan.id : undefined}
@@ -347,10 +354,10 @@ export function PlanCards({ plans, action, selected, onSelect }: { plans: Plan[]
           onClick={() => onSelect?.(plan.id)}
           onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onSelect?.(plan.id)}
         >
-          {i === 1 && <span className="pf-plan-flag">Most popular</span>}
+          {i === featured && <span className="pf-plan-flag">Most popular</span>}
           <h3 className="h4">{plan.name}</h3>
           <p className="muted small">{plan.description}</p>
-          <div className="pf-price">{Number(plan.price) === 0 ? 'Free' : money(plan.price, plan.currency)}<small> / {plan.duration_days} days</small></div>
+          <div className="pf-price">{Number(plan.price) === 0 ? 'Free' : money(plan.price, plan.currency)}<small> {Number(plan.price) === 0 ? `for ${period(plan.duration_days)}` : `/ ${period(plan.duration_days)}`}</small></div>
           <ul className="pf-plan-list">
             {(plan.features?.length ? plan.features : [plan.max_products ? `Up to ${plan.max_products} products` : 'Unlimited products', plan.custom_domain ? 'Connect your own domain' : `Free ${ROOT_DOMAIN} address`]).map((f) => <li key={f}><Icon name="check" size={16} />{f}</li>)}
           </ul>
@@ -373,13 +380,19 @@ export function StartStore() {
   const [planId, setPlanId] = useState(params.get('plan') ?? '');
   const [currency, setCurrency] = useState('PKR');
   const [check, setCheck] = useState<{ slug: string; available: boolean; reason: string | null } | null>(null);
+  const allowance = useQuery({
+    queryKey: ['platform', 'allowance'],
+    queryFn: () => api<{ count: number; limit: number; remaining: number; unlimited: boolean; trialAvailable: boolean }>('/platform/allowance'),
+    enabled: Boolean(session),
+  });
+  const plans = useMemo(() => (info.data?.plans ?? []).filter((p) => !p.is_trial || allowance.data?.trialAvailable !== false), [info.data, allowance.data]);
 
   useEffect(() => {
     if (!slugTouched) setSlug(slugify(name));
   }, [name, slugTouched]);
   useEffect(() => {
-    if (!planId && info.data?.plans.length) setPlanId(info.data.plans[0].id);
-  }, [info.data, planId]);
+    if (plans.length && !plans.some((p) => p.id === planId)) setPlanId(plans[0].id);
+  }, [plans, planId]);
   useEffect(() => {
     if (slug.length < 3) return setCheck(null);
     const t = setTimeout(() => api<typeof check>('/platform/slug-available', { query: { slug } }).then(setCheck).catch(() => setCheck(null)), 350);
@@ -390,12 +403,14 @@ export function StartStore() {
     mutationFn: () => api<OwnedStore & { status: string }>('/platform/stores', { method: 'POST', body: { name, slug, planId, currency } }),
     onSuccess: (store) => {
       queryClient.invalidateQueries({ queryKey: ['platform', 'my-stores'] });
+      queryClient.invalidateQueries({ queryKey: ['platform', 'allowance'] });
       queryClient.invalidateQueries({ queryKey: ['account'] });
       navigate(`/dashboard/${store.slug}/${store.status === 'active' ? '' : 'billing'}`);
     },
   });
 
-  const plan = useMemo(() => info.data?.plans.find((p) => p.id === planId), [info.data, planId]);
+  const plan = useMemo(() => plans.find((p) => p.id === planId), [plans, planId]);
+  const atLimit = Boolean(allowance.data && !allowance.data.unlimited && allowance.data.remaining <= 0);
 
   if (loading) return <PageLoader />;
   if (!session) {
@@ -441,7 +456,8 @@ export function StartStore() {
             <SelectField label="Store currency" value={currency} onChange={(e) => setCurrency(e.target.value)} options={[{ value: 'PKR', label: 'Pakistani rupee (PKR)' }, { value: 'USD', label: 'US dollar (USD)' }, { value: 'AED', label: 'UAE dirham (AED)' }, { value: 'GBP', label: 'British pound (GBP)' }, { value: 'EUR', label: 'Euro (EUR)' }]} />
           </div>
           <h2 className="h3">Choose a plan</h2>
-          {info.data && <PlanCards plans={info.data.plans} selected={planId} onSelect={setPlanId} />}
+          {allowance.data && !allowance.data.trialAvailable && <p className="small muted">You have already used your free trial, so only paid plans are shown.</p>}
+          {info.data && <PlanCards plans={plans} selected={planId} onSelect={setPlanId} />}
         </div>
         <aside className="card pf-card-pad pf-summary stack">
           <h2 className="h4">Summary</h2>
@@ -450,8 +466,12 @@ export function StartStore() {
           <div className="summary-row"><span>Plan</span><strong>{plan?.name ?? '—'}</strong></div>
           <div className="summary-row"><span>Price</span><strong>{plan ? (Number(plan.price) === 0 ? 'Free' : money(plan.price, plan.currency)) : '—'}</strong></div>
           {plan && Number(plan.price) > 0 && <p className="tiny muted">Step 3: pay by bank transfer, Easypaisa or JazzCash and upload your receipt. We open your store once the payment is verified.</p>}
+          {allowance.data && !allowance.data.unlimited && (
+            <p className="tiny muted">Stores on your account: <strong>{allowance.data.count} of {allowance.data.limit}</strong></p>
+          )}
+          {atLimit && <Alert kind="warning">You have reached your limit of {allowance.data!.limit} {allowance.data!.limit === 1 ? 'store' : 'stores'}. Contact support if you need more.</Alert>}
           {create.error && <Alert kind="danger">{(create.error as Error).message}</Alert>}
-          <Button type="submit" variant="accent" block loading={create.isPending} disabled={!planId || !name || (check?.slug === slug && !check.available)}>Create store</Button>
+          <Button type="submit" variant="accent" block loading={create.isPending} disabled={atLimit || !planId || !name || (check?.slug === slug && !check.available)}>{plan?.is_trial ? 'Start free trial' : 'Create store'}</Button>
         </aside>
       </form>
     </section>

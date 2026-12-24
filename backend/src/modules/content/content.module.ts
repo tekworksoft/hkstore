@@ -59,7 +59,7 @@ const SAMPLE_PAYLOAD = {
   storefrontUrl: 'https://sample-store.storekholo.pk', reviewUrl: '#', dashboardUrl: '#', billingUrl: '#', periodEnd: '31 January 2027',
   note: 'The amount did not match the plan price.', reason: 'Your plan has ended.',
   nextStep: 'Choose how to pay for your plan and upload the receipt. We open your store as soon as we verify it.',
-  domain: 'www.example.pk', domainUrl: '#',
+  domain: 'www.example.pk', domainUrl: '#', roleLabel: 'staff member', addedBy: 'owner@example.com',
   itemsTable: itemsTable([
     { title: 'Lawn kurta', variantTitle: 'Blue / M', quantity: 2, total: 'Rs 5,000' },
     { title: 'Embroidered dupatta', variantTitle: null, quantity: 1, total: 'Rs 2,200' },

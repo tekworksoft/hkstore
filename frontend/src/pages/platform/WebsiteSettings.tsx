@@ -187,6 +187,21 @@ export function WebsiteSettingsPage() {
           {field('ctaText', 'Text')}
         </Section>
 
+        <Section title="Sign-in and sign-up screens" description="The coloured panel next to the sign-in, sign-up and password forms. Colours come from the colour scheme above.">
+          <div className="website-grid">
+            {field('authEyebrow', 'Small label', { placeholder: value.name, hint: 'Leave empty to show the platform name.' })}
+            {field('authTitle', 'Headline')}
+            {field('authHighlight', 'Highlighted words', { hint: 'Shown on a new line in gold.' })}
+          </div>
+          <TextArea label="Benefit lines" rows={4} hint="One per line, up to 5." value={(value.authPoints ?? []).join('\n')} onChange={(e) => set({ authPoints: e.target.value.split('\n').slice(0, 5) })} />
+          {show('showAuthMock', 'Show the sample order cards')}
+          <div className="auth-preview" style={{ background: `radial-gradient(60% 60% at 100% 0%, ${value.accentColor}b3 0%, transparent 70%), linear-gradient(150deg, ${value.primaryColor}, #1b1240)` }}>
+            <span>{value.authEyebrow || value.name}</span>
+            <strong>{value.authTitle} <em>{value.authHighlight}</em></strong>
+            <ul>{(value.authPoints ?? []).filter((t) => t.trim()).slice(0, 5).map((t) => <li key={t}>✓ {t}</li>)}</ul>
+          </div>
+        </Section>
+
         <Section title="Footer and social links" description="Shown at the bottom of every page of the platform site. Leave a link empty to hide its icon.">
           {field('footerText', 'Footer text')}
           <div className="website-grid">

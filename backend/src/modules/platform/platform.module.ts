@@ -60,6 +60,7 @@ class ReviewDto {
 class UpdateUserDto {
   @ApiPropertyOptional() @IsOptional() @IsIn(['user', 'super_admin']) platformRole?: string;
   @ApiPropertyOptional() @IsOptional() @IsIn(['active', 'suspended']) status?: string;
+  @ApiPropertyOptional({ nullable: true }) @IsOptional() @ValidateIf((_, v) => v !== null) @IsInt() @Min(0) @Max(100) maxStores?: number | null;
 }
 
 class SettingValueDto {
@@ -100,6 +101,12 @@ export class PlatformController {
   @Throttle({ default: { limit: 5, ttl: 600_000 } })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateStoreDto) {
     return this.platform.createStore(user, dto);
+  }
+
+  @ApiBearerAuth()
+  @Get('allowance')
+  allowance(@CurrentUser() user: AuthUser) {
+    return this.platform.storeAllowance(user.id).then((a) => ({ ...a, unlimited: user.platformRole === 'super_admin', trialAvailable: !a.trial_used_at }));
   }
 
   @ApiBearerAuth()
@@ -227,13 +234,13 @@ export class SuperAdminController {
 
   @Get('settings/:key')
   setting(@Param('key') key: string) {
-    if (!['payment_methods', 'platform'].includes(key)) throw new BadRequestException('Unknown setting');
+    if (!['payment_methods', 'platform', 'limits'].includes(key)) throw new BadRequestException('Unknown setting');
     return this.platform.getSetting(key);
   }
 
   @Put('settings/:key')
   saveSetting(@Param('key') key: string, @Body() dto: SettingValueDto) {
-    if (!['payment_methods', 'platform'].includes(key)) throw new BadRequestException('Unknown setting');
+    if (!['payment_methods', 'platform', 'limits'].includes(key)) throw new BadRequestException('Unknown setting');
     return this.platform.setSetting(key, dto.value);
   }
 

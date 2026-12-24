@@ -24,6 +24,7 @@ Object.assign(process.env, {
   ENABLE_API_DOCS: 'false',
 });
 
+import { PlatformService } from '../src/modules/platform/platform.service';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap';
 import { DatabaseService } from '../src/common/database/database.service';
@@ -74,7 +75,7 @@ describe('Multi-store platform (e2e)', () => {
 
   it('lists plans publicly and checks store addresses', async () => {
     const info = await http.get('/platform/public').expect(200);
-    expect(info.body.plans.map((p: any) => p.name)).toEqual(['Starter', 'Business']);
+    expect(info.body.plans.map((p: any) => p.name)).toEqual(['Free trial', 'Starter', 'Business', 'Pro']);
     expect((await http.get('/platform/slug-available?slug=halkon')).body.available).toBe(false);
     expect((await http.get('/platform/slug-available?slug=admin')).body.available).toBe(false);
     expect((await http.get('/platform/slug-available?slug=ali-fashion')).body.available).toBe(true);
@@ -196,6 +197,9 @@ describe('Multi-store platform (e2e)', () => {
   });
 
   it('connects a custom domain once it is verified', async () => {
+    const gated = await http.put('/admin/domain').set(auth(ownerToken)).set('x-store-slug', 'ali-fashion').send({ domain: 'alifashion.pk' }).expect(403);
+    expect(gated.body.message).toContain('does not include a custom domain');
+    await db.exec(`update stores set plan_id = (select id from plans where name = 'Business') where slug = 'ali-fashion'`);
     const set = await http.put('/admin/domain').set(auth(ownerToken)).set('x-store-slug', 'ali-fashion').send({ domain: 'https://www.AliFashion.pk/' }).expect(200);
     expect(set.body.custom_domain).toBe('alifashion.pk');
     expect(set.body.domain_status).toBe('pending');
@@ -229,11 +233,11 @@ describe('Multi-store platform (e2e)', () => {
     await http.get('/platform/admin/overview').set(auth(otherToken)).expect(200);
 
     const plans = await http.get('/platform/plans').set(auth(superToken)).expect(200);
-    expect(plans.body.items.length).toBe(2);
-    const trial = await http.post('/platform/plans').set(auth(superToken)).send({ name: 'Free trial', price: 0, durationDays: 14 }).expect(201);
+    expect(plans.body.items.length).toBe(4);
+    const trial = await http.post('/platform/plans').set(auth(superToken)).send({ name: 'Weekly', price: 0, durationDays: 14 }).expect(201);
     await http.post('/platform/plans').set(auth(ownerToken)).send({ name: 'Hack', price: 0 }).expect(403);
     const edited = await http.patch(`/platform/plans/${trial.body.id}`).set(auth(superToken))
-      .send({ name: 'Free trial', description: null, price: 0, currency: 'PKR', durationDays: 7, maxProducts: null, maxStaff: null, customDomain: false, features: ['7 days'], isActive: true, sortOrder: 0 })
+      .send({ name: 'Weekly', description: null, price: 0, currency: 'PKR', durationDays: 7, maxProducts: null, maxStaff: null, customDomain: false, features: ['7 days'], isActive: true, sortOrder: 0 })
       .expect(200);
     expect(edited.body).toMatchObject({ duration_days: 7, custom_domain: false, features: ['7 days'] });
     await http.get(`/platform/plans/${trial.body.id}`).set(auth(superToken)).expect(200);
@@ -281,5 +285,50 @@ describe('Multi-store platform (e2e)', () => {
     const draft = await http.post('/platform/email-templates/order_shipped/preview').set(auth(superToken)).send({ subject: 'Hi {{orderNumber}}', html: '<h1>Draft {{carrier}}</h1>' }).expect(201);
     expect(draft.body.subject).toBe('Hi 1042');
     expect(draft.body.html).toContain('Draft');
+  });
+
+  it('limits stores per owner, allows one free trial and enforces team seats', async () => {
+    const trialId = (await db.one(`select id from plans where is_trial`)).id;
+    const platform = app.get(PlatformService);
+    const asUser = (id: string, email: string) => ({ id, email, role: 'customer', platformRole: 'user' }) as any;
+    const sara = await user('sara.k@example.com');
+    const allowance = await http.get('/platform/allowance').set(auth(sara.token)).expect(200);
+    expect(allowance.body).toMatchObject({ count: 0, limit: 3, trialAvailable: true });
+    const trial = await http.post('/platform/stores').set(auth(sara.token)).send({ name: 'Sara Trial', slug: 'sara-trial', planId: trialId }).expect(201);
+    expect(trial.body.status).toBe('active');
+    await expect(platform.createStore(asUser(sara.id, 'sara.k@example.com'), { name: 'Sara Again', slug: 'sara-again', planId: trialId })).rejects.toThrow('free trial');
+    const billing = await http.get('/admin/billing').set(auth(sara.token)).set('x-store-slug', 'sara-trial').expect(200);
+    expect(billing.body.plans.some((p: any) => p.is_trial)).toBe(false);
+    expect(billing.body.store).toMatchObject({ is_trial: true, max_staff: 0, product_count: 0 });
+
+    const helper = await user('helper@example.com');
+    const blocked = await http.post('/admin/team').set(auth(sara.token)).set('x-store-slug', 'sara-trial').send({ email: 'helper@example.com', role: 'staff' }).expect(403);
+    expect(blocked.body.message).toContain('does not include team members');
+    await db.exec(`update stores set plan_id = $2 where slug = 'sara-trial' and id = $1`, [trial.body.id, starterId]);
+    const added = await http.post('/admin/team').set(auth(sara.token)).set('x-store-slug', 'sara-trial').send({ email: 'Helper@Example.com', role: 'staff' }).expect(201);
+    expect(added.body.members.map((m: any) => m.role)).toEqual(['owner', 'staff']);
+    expect(added.body.seats).toMatchObject({ used: 1, limit: 1 });
+    expect(await db.maybeOne(`select 1 from email_outbox where template_key = 'team_added' and to_email = 'helper@example.com'`)).toBeTruthy();
+    const third = await user('third@example.com');
+    await http.post('/admin/team').set(auth(sara.token)).set('x-store-slug', 'sara-trial').send({ email: 'third@example.com', role: 'staff' }).expect(403);
+    await http.post('/admin/team').set(auth(sara.token)).set('x-store-slug', 'sara-trial').send({ email: 'nobody@example.com', role: 'staff' }).expect(400);
+    await http.post('/admin/team').set(auth(helper.token)).set('x-store-slug', 'sara-trial').send({ email: 'third@example.com', role: 'staff' }).expect(403);
+    const staffView = await http.get('/admin/team').set(auth(helper.token)).set('x-store-slug', 'sara-trial').expect(200);
+    expect(staffView.body.members).toHaveLength(2);
+    await http.delete(`/admin/team/${trial.body.owner_id}`).set(auth(sara.token)).set('x-store-slug', 'sara-trial').expect(403);
+    await http.delete(`/admin/team/${helper.id}`).set(auth(sara.token)).set('x-store-slug', 'sara-trial').expect(200);
+    await http.post('/admin/team').set(auth(sara.token)).set('x-store-slug', 'sara-trial').send({ email: 'third@example.com', role: 'admin' }).expect(201);
+    expect(third.id).toBeTruthy();
+
+    await http.patch(`/platform/admin/users/${sara.id}`).set(auth(superToken)).send({ maxStores: 1 }).expect(204);
+    await expect(platform.createStore(asUser(sara.id, 'sara.k@example.com'), { name: 'Sara Two', slug: 'sara-two', planId: starterId })).rejects.toThrow('up to 1 store');
+    await http.patch(`/platform/admin/users/${sara.id}`).set(auth(superToken)).send({ maxStores: null }).expect(204);
+    await platform.createStore(asUser(sara.id, 'sara.k@example.com'), { name: 'Sara Two', slug: 'sara-two', planId: starterId });
+    await http.put('/platform/admin/settings/limits').set(auth(superToken)).send({ value: { maxStoresPerOwner: 2 } }).expect(200);
+    await expect(platform.createStore(asUser(sara.id, 'sara.k@example.com'), { name: 'Sara Three', slug: 'sara-three', planId: starterId })).rejects.toThrow('up to 2 stores');
+    const renew = await http.post('/admin/billing/payments').set(auth(sara.token)).set('x-store-slug', 'sara-two')
+      .attach('file', receipt, { filename: 'r.png', contentType: 'image/png' })
+      .field('planId', trialId).field('method', 'easypaisa').field('amount', '0').field('reference', 'X1');
+    expect([400, 404]).toContain(renew.status);
   });
 });

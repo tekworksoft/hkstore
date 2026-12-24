@@ -451,6 +451,8 @@ function UsersPage() {
         columns={[
           { key: 'email', header: 'User', primary: true, sortKey: 'email', render: (r) => <span><strong>{r.email}</strong><br /><span className="tiny muted">{r.full_name ?? ''}</span></span> },
           { key: 'stores_owned', header: 'Stores owned', align: 'right', sortKey: 'stores' },
+          { key: 'max_stores', header: 'Store limit', render: (r) => <StoreLimitInput user={r} /> },
+          { key: 'trial_used_at', header: 'Trial', hideOnMobile: true, render: (r) => <span className="small">{r.trial_used_at ? `Used ${date(r.trial_used_at)}` : 'Available'}</span> },
           { key: 'created_at', header: 'Joined', sortKey: 'created', render: (r) => <span className="small">{date(r.created_at)}</span> },
           { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} /> },
           { key: 'platform_role', header: 'Access', render: (r) => <StatusBadge status={r.platform_role} /> },
@@ -468,7 +470,56 @@ function UsersPage() {
   );
 }
 
+function PlanLimits() {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const { data } = useQuery({ queryKey: ['platform', 'limits'], queryFn: () => api<{ maxStoresPerOwner?: number }>('/platform/admin/settings/limits') });
+  const [value, setValue] = useState('');
+  useEffect(() => setValue(String(data?.maxStoresPerOwner ?? 3)), [data]);
+  const save = useMutation({
+    mutationFn: () => api('/platform/admin/settings/limits', { method: 'PUT', body: { value: { ...(data ?? {}), maxStoresPerOwner: Math.max(0, Math.min(100, Number(value) || 0)) } } }),
+    onSuccess: () => {
+      toast('Limit saved');
+      queryClient.invalidateQueries({ queryKey: ['platform', 'limits'] });
+    },
+    onError: (e: Error) => toast(e.message, 'error'),
+  });
+  return (
+    <div className="plan-guide">
+      <div className="card plan-limit">
+        <strong>Stores per owner</strong>
+        <p className="small muted">How many stores one account can open. Change it for a single person on the Users page.</p>
+        <div className="cluster" style={{ alignItems: 'end' }}>
+          <TextField label="Default limit" type="number" min={0} max={100} value={value} onChange={(e) => setValue(e.target.value)} tip={false} />
+          <Button onClick={() => save.mutate()} loading={save.isPending}>Save</Button>
+        </div>
+      </div>
+      <div className="card plan-limit">
+        <strong>How limits work</strong>
+        <ul className="small muted">
+          <li><b>Products:</b> owners cannot add more than the plan allows.</li>
+          <li><b>Team:</b> people besides the owner, added under Team.</li>
+          <li><b>Own domain:</b> only plans with it can connect yourname.pk.</li>
+          <li><b>Free trial:</b> once per owner, no renewal.</li>
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+function StoreLimitInput({ user }: { user: { id: string; max_stores: number | null } }) {
+  const run = useView();
+  const [value, setValue] = useState(user.max_stores === null ? '' : String(user.max_stores));
+  const save = () => {
+    const next = value.trim() === '' ? null : Math.max(0, Math.min(100, Number(value) || 0));
+    if (next === user.max_stores) return;
+    run(() => api(`/platform/admin/users/${user.id}`, { method: 'PATCH', body: { maxStores: next } }), next === null ? 'Using the default store limit' : `Store limit set to ${next}`);
+  };
+  return <input className="input input-sm store-limit" type="number" min={0} max={100} placeholder="Default" aria-label="Store limit" value={value} onChange={(e) => setValue(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />;
+}
+
 const planConfig: ResourceConfig = {
+  intro: <PlanLimits />,
   title: 'Plans',
   singular: 'Plan',
   endpoint: 'plans',
@@ -478,8 +529,10 @@ const planConfig: ResourceConfig = {
     { key: 'name', header: 'Plan', primary: true, sortKey: 'name', render: (r) => <strong>{r.name}</strong> },
     { key: 'price', header: 'Price', align: 'right', sortKey: 'price', render: (r) => money(r.price, r.currency) },
     { key: 'duration_days', header: 'Days', align: 'right' },
-    { key: 'max_products', header: 'Products', align: 'right', render: (r) => r.max_products ?? 'Unlimited' },
+    { key: 'max_products', header: 'Products', align: 'right', render: (r) => r.max_products?.toLocaleString() ?? 'Unlimited' },
+    { key: 'max_staff', header: 'Team', align: 'right', render: (r) => (r.max_staff === null ? 'Unlimited' : r.max_staff) },
     { key: 'custom_domain', header: 'Domain', render: (r) => (r.custom_domain ? 'Yes' : 'No') },
+    { key: 'is_trial', header: 'Type', render: (r) => (r.is_trial ? <span className="badge badge-info">Free trial</span> : 'Paid') },
     { key: 'store_count', header: 'Stores', align: 'right' },
     { key: 'is_active', header: 'Status', render: (r) => <StatusBadge status={r.is_active ? 'active' : 'draft'} /> },
   ],
@@ -489,8 +542,9 @@ const planConfig: ResourceConfig = {
     { name: 'currency', label: 'Currency', placeholder: 'PKR' },
     { name: 'durationDays', label: 'Length in days', type: 'number', min: 1 },
     { name: 'maxProducts', label: 'Product limit', type: 'number', nullable: true, hint: 'Leave empty for unlimited.' },
-    { name: 'maxStaff', label: 'Staff limit', type: 'number', nullable: true },
+    { name: 'maxStaff', label: 'Team member limit', type: 'number', nullable: true, min: 0, hint: 'People besides the owner. 0 means no team, empty means unlimited.' },
     { name: 'customDomain', label: 'Includes custom domain', type: 'checkbox' },
+    { name: 'isTrial', label: 'Free trial plan', type: 'checkbox', hint: 'Opens the store without payment. Each owner can use a trial once and cannot renew it.' },
     { name: 'isActive', label: 'Available to buy', type: 'checkbox' },
     { name: 'sortOrder', label: 'Sort order', type: 'number' },
     { name: 'description', label: 'Description', type: 'textarea' },

@@ -1,4 +1,5 @@
-import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
+import { AppConfig } from '../../config/app-config';
 import { AuditService } from '../../common/audit/audit.service';
 import { AuthUser } from '../../common/auth/auth.decorators';
 import { AuthGuard } from '../../common/auth/auth.guard';
@@ -26,7 +27,80 @@ export class CustomersService {
     private readonly email: EmailService,
     private readonly audit: AuditService,
     private readonly guard: AuthGuard,
+    private readonly config: AppConfig,
   ) {}
+
+  private async assertSeat(tx: Pick<DatabaseService, 'one'>, store: StoreContext, userId: string) {
+    const row = await tx.one<{ limit: number | null; used: number; plan: string | null; already: boolean }>(
+      `select pl.max_staff as limit, pl.name as plan,
+         (select count(*)::int from store_members m where m.store_id = s.id and m.user_id is distinct from s.owner_id) as used,
+         exists (select 1 from store_members m where m.store_id = s.id and m.user_id = $2) as already
+       from stores s left join plans pl on pl.id = s.plan_id where s.id = $1`,
+      [store.id, userId],
+    );
+    if (row.already || row.limit === null) return;
+    if (row.used >= row.limit) {
+      throw new ForbiddenException(row.limit === 0 ? `Your ${row.plan ?? ''} plan does not include team members. Upgrade your plan to add staff.` : `Your ${row.plan ?? ''} plan includes ${row.limit} team ${row.limit === 1 ? 'member' : 'members'}. Remove someone or upgrade your plan to add more.`);
+    }
+  }
+
+  async team(store: StoreContext) {
+    const [members, seats] = await Promise.all([
+      this.db.many(
+        `select p.id, p.email::text as email, p.full_name, m.created_at as added_at,
+           case when s.owner_id = p.id then 'owner' when m.role = 'owner' then 'admin' else 'staff' end as role
+         from store_members m join profiles p on p.id = m.user_id join stores s on s.id = m.store_id
+         where m.store_id = $1 order by (s.owner_id = p.id) desc, m.created_at`,
+        [store.id],
+      ),
+      this.db.one(
+        `select pl.max_staff as limit, pl.name as plan, (select count(*)::int from store_members m where m.store_id = s.id and m.user_id is distinct from s.owner_id) as used
+         from stores s left join plans pl on pl.id = s.plan_id where s.id = $1`,
+        [store.id],
+      ),
+    ]);
+    return { members, seats };
+  }
+
+  async addMember(store: StoreContext, dto: { email: string; role: 'admin' | 'staff' }, actor: AuthUser, ip: string | null) {
+    const profile = await this.db.maybeOne<{ id: string; full_name: string | null; email: string }>(`select id, full_name, email::text as email from profiles where email = $1`, [dto.email.trim().toLowerCase()]);
+    if (!profile) throw new BadRequestException(`No account uses ${dto.email}. Ask them to create a free account first, then add them here.`);
+    const existing = await this.db.maybeOne(`select 1 from store_members where store_id = $1 and user_id = $2`, [store.id, profile.id]);
+    if (existing) throw new ConflictException(`${dto.email} is already on your team.`);
+    await this.db.transaction(async (tx) => {
+      await this.assertSeat(tx, store, profile.id);
+      await tx.exec(`insert into store_members (store_id, user_id, role) values ($1, $2, $3)`, [store.id, profile.id, dto.role === 'admin' ? 'owner' : 'staff']);
+      await tx.exec(`insert into store_customers (store_id, user_id) values ($1, $2) on conflict do nothing`, [store.id, profile.id]);
+      const storeRow = await tx.one<{ name: string; slug: string }>(`select name, slug::text as slug from stores where id = $1`, [store.id]);
+      await this.email.enqueue(
+        'team_added',
+        { email: profile.email, name: profile.full_name },
+        { name: profile.full_name?.split(' ')[0] ?? '', roleLabel: dto.role === 'admin' ? 'manager' : 'staff member', dashboardUrl: this.config.dashboardUrl(storeRow.slug), addedBy: actor.email ?? 'The store owner' },
+        tx,
+        store.id,
+      );
+    });
+    this.guard.invalidate(profile.id);
+    await this.audit.log({ storeId: store.id, actorId: actor.id, action: 'team_add', entity: 'Member', entityId: profile.id, data: dto, ip });
+    return this.team(store);
+  }
+
+  async updateMember(store: StoreContext, userId: string, role: 'admin' | 'staff', actor: AuthUser, ip: string | null) {
+    if (userId === store.ownerId) throw new ForbiddenException('The store owner role cannot be changed.');
+    if (userId === actor.id) throw new ForbiddenException('You cannot change your own role.');
+    await this.db.one(`update store_members set role = $3 where store_id = $1 and user_id = $2 returning user_id`, [store.id, userId, role === 'admin' ? 'owner' : 'staff'], 'Team member');
+    this.guard.invalidate(userId);
+    await this.audit.log({ storeId: store.id, actorId: actor.id, action: 'team_role', entity: 'Member', entityId: userId, data: { role }, ip });
+    return this.team(store);
+  }
+
+  async removeMember(store: StoreContext, userId: string, actor: AuthUser, ip: string | null) {
+    if (userId === store.ownerId) throw new ForbiddenException('The store owner cannot be removed.');
+    await this.db.one(`delete from store_members where store_id = $1 and user_id = $2 returning user_id`, [store.id, userId], 'Team member');
+    this.guard.invalidate(userId);
+    await this.audit.log({ storeId: store.id, actorId: actor.id, action: 'team_remove', entity: 'Member', entityId: userId, ip });
+    return this.team(store);
+  }
 
   async me(user: AuthUser, store?: StoreContext) {
     const profile = await this.db.one(
@@ -171,6 +245,7 @@ export class CustomersService {
         if (!['customer', 'staff', 'admin'].includes(dto.role)) throw new BadRequestException('Unknown role');
         if (dto.role === 'customer') await tx.exec(`delete from store_members where store_id = $1 and user_id = $2`, [store.id, id]);
         else {
+          await this.assertSeat(tx, store, id);
           await tx.exec(
             `insert into store_members (store_id, user_id, role) values ($1, $2, $3) on conflict (store_id, user_id) do update set role = excluded.role`,
             [store.id, id, dto.role === 'admin' ? 'owner' : 'staff'],

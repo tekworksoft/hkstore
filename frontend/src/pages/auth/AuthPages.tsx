@@ -25,25 +25,17 @@ function ArtPanel() {
   const { settings } = useStore();
   const brand = usePlatformBrand();
   const name = isPlatform ? brand.name : settings.store.name;
-  const points = isPlatform
-    ? [
-        { icon: 'bag' as IconName, text: 'Your own store with a free address' },
-        { icon: 'card' as IconName, text: 'Pay by bank transfer, Easypaisa or JazzCash' },
-        { icon: 'mail' as IconName, text: 'Order emails sent to you and your customers' },
-      ]
-    : [
-        { icon: 'truck' as IconName, text: 'Track every order live' },
-        { icon: 'map' as IconName, text: 'Save addresses for faster checkout' },
-        { icon: 'heart' as IconName, text: 'Keep a wishlist of favourites' },
-      ];
+  const icons: IconName[] = isPlatform ? ['bag', 'card', 'mail', 'sparkle', 'shield'] : ['truck', 'map', 'heart'];
+  const texts = isPlatform ? (brand.authPoints ?? []).filter((t) => t.trim()).slice(0, 5) : ['Track every order live', 'Save addresses for faster checkout', 'Keep a wishlist of favourites'];
+  const points = texts.map((text, i) => ({ icon: icons[i % icons.length], text }));
   return (
     <aside className="auth-art" aria-hidden="true">
       <div className="auth-orb auth-orb-a" />
       <div className="auth-orb auth-orb-b" />
       <div className="auth-art-inner">
-        <span className="auth-eyebrow">{name}</span>
+        <span className="auth-eyebrow">{isPlatform ? brand.authEyebrow || name : name}</span>
         {isPlatform ? (
-          <h2 className="auth-display">Your store, <em>live today.</em></h2>
+          <h2 className="auth-display">{brand.authTitle} {brand.authHighlight && <em>{brand.authHighlight}</em>}</h2>
         ) : (
           <h2 className="auth-display">Welcome to <em>{name}.</em></h2>
         )}
@@ -55,7 +47,7 @@ function ArtPanel() {
             </li>
           ))}
         </ul>
-        {isPlatform && (
+        {isPlatform && brand.showAuthMock !== false && (
           <div className="auth-mock">
             <div className="auth-mock-card">
               <span className="auth-mock-icon"><Icon name="bell" size={16} /></span>

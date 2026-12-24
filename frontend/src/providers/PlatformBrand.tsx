@@ -45,6 +45,11 @@ export interface PlatformSettings {
   ctaButton?: string;
   showCta?: boolean;
   footerText?: string;
+  authEyebrow?: string;
+  authTitle?: string;
+  authHighlight?: string;
+  authPoints?: string[];
+  showAuthMock?: boolean;
   facebookUrl?: string;
   instagramUrl?: string;
   tiktokUrl?: string;
@@ -100,6 +105,11 @@ export const LANDING_DEFAULTS: Required<Omit<PlatformSettings, 'graceDays' | 'su
   ctaButton: 'Start now',
   showCta: true,
   footerText: 'Online stores made simple.',
+  authEyebrow: '',
+  authTitle: 'Your store,',
+  authHighlight: 'live today.',
+  authPoints: ['Your own store with a free address', 'Pay by bank transfer, Easypaisa or JazzCash', 'Order emails sent to you and your customers'],
+  showAuthMock: true,
   termsText: `## Using the service
 By creating an account or a store you agree to these terms. You must give correct information and keep your password safe. You are responsible for everything done with your account.
 

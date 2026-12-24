@@ -300,7 +300,7 @@ export function CustomerDetail() {
             <h2 className="card-title" style={{ margin: 0 }}>Account</h2>
             <SelectField label="Status" value={c.status} onChange={(e) => update.mutate({ status: e.target.value })} options={statusOptions(['active', 'suspended'])} hint="Suspended customers cannot sign in to place orders." />
             <SelectField label="Customer group" value={c.group_id ?? ''} placeholder="No group" onChange={(e) => update.mutate({ groupId: e.target.value || null })} options={groups} />
-            {isAdmin && <SelectField label="Role" value={c.role} onChange={(e) => update.mutate({ role: e.target.value })} options={statusOptions(['customer', 'staff', 'admin'])} hint="Staff can manage orders and catalogue. Admins can also change settings, taxes and roles." />}
+            {isAdmin && <SelectField label="Role" value={c.role} onChange={(e) => update.mutate({ role: e.target.value })} options={statusOptions(['customer', 'staff', 'admin'])} hint={<>Staff can manage orders and catalogue. Admins can also change settings. Manage everyone with access on the <Link to="/admin/team">Team</Link> page.</>} />}
             {c.phone && <p className="small">Phone: {c.phone}</p>}
             <p className="small muted">Marketing emails: {c.marketing_opt_in ? 'Subscribed' : 'Not subscribed'}</p>
           </div>

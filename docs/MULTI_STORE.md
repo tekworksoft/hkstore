@@ -113,3 +113,14 @@ To make delivery work, set these on the API and restart it:
 - `EMAIL_WORKER_ENABLED`: leave it unset or set it to `true`. Before this release an unset value turned sending off, which is why order emails never arrived.
 
 Super admin → **Emails** shows whether delivery is working, lists every email with its status (with a *Retry* button for failures), sends test emails and has a template designer with a live desktop and phone preview. Store owners see their own sent emails and previews under **Emails** in their dashboard.
+
+
+Then run `supabase/migrations/20261226000008_plans_and_limits.sql`. It adds the Free trial and Pro plans and sets Starter to Rs 1,999 and Business to Rs 4,499, but only if you had not changed their prices. It also adds the team, store and trial limits and the team email. See `docs/PRICING.md` for how the prices were worked out.
+
+## Who can do what
+
+- **Super admin:** the platform team. Manages every store, plan, payment and user, and has no store limit.
+- **Owner:** the person who created the store. Pays for the plan and controls the team. One owner per store; one account can own several stores (3 by default).
+- **Manager:** added by the owner under Team. Can run the store and its settings, including adding staff.
+- **Staff:** handles orders, products, stock, reviews and support messages, but not settings or billing.
+- **Customer:** shops on the storefront. Shoppers can also check out as guests.

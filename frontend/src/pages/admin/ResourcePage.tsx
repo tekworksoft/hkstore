@@ -17,6 +17,7 @@ export interface ResourceConfig<T = Record<string, any>> {
   fields: FieldDef[] | (() => FieldDef[]);
   defaults?: FormValues;
   searchPlaceholder?: string;
+  intro?: React.ReactNode;
 }
 
 function cleanValues(values: FormValues, fields: FieldDef[]) {
@@ -59,6 +60,7 @@ export function ResourcePage<T extends { id: string }>({ config }: { config: Res
   return (
     <>
       <AdminPageHead title={config.title} description={config.description} actions={<Button icon="plus" onClick={() => setEditing({ values: { ...config.defaults } })}>New {config.singular.toLowerCase()}</Button>} />
+      {config.intro}
       <div className="admin-toolbar">
         <SearchInput value={list.get('q')} onChange={(q) => list.set({ q })} placeholder={config.searchPlaceholder ?? `Search ${config.title.toLowerCase()}`} />
       </div>

@@ -15,7 +15,7 @@ import { StorageService } from '../media/storage.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { defaultStoreSettings, PRIVATE_SETTINGS } from './store-defaults';
 
-const MAX_STORES_PER_USER = 3;
+export const DEFAULT_MAX_STORES = 3;
 const HOSTNAME = /^(?=.{4,253}$)(?!-)(?:[a-z0-9-]{1,63}\.)+[a-z]{2,63}$/;
 
 export interface PaymentSubmission {
@@ -69,9 +69,20 @@ export class PlatformService implements OnModuleInit, OnModuleDestroy {
   async publicInfo() {
     const [platform, plans] = await Promise.all([
       this.platformSettings.get('platform'),
-      this.db.many(`select id, name, description, price, currency, duration_days, max_products, max_staff, custom_domain, features from plans where is_active order by sort_order, price`),
+      this.db.many(`select id, name, description, price, currency, duration_days, max_products, max_staff, custom_domain, is_trial, features from plans where is_active order by sort_order, price`),
     ]);
     return { platform, plans, rootDomain: this.config.env.PLATFORM_ROOT_DOMAIN };
+  }
+
+  async storeAllowance(userId: string) {
+    const limits = await this.platformSettings.get<{ maxStoresPerOwner?: number }>('limits');
+    const row = await this.db.one<{ count: number; max_stores: number | null; trial_used_at: string | null }>(
+      `select (select count(*)::int from stores where owner_id = $1) as count, max_stores, trial_used_at from profiles where id = $1`,
+      [userId],
+      'User',
+    );
+    const limit = row.max_stores ?? Number(limits.maxStoresPerOwner ?? DEFAULT_MAX_STORES);
+    return { count: row.count, limit, trial_used_at: row.trial_used_at, remaining: Math.max(0, limit - row.count) };
   }
 
   async slugAvailable(slug: string) {
@@ -85,8 +96,11 @@ export class PlatformService implements OnModuleInit, OnModuleDestroy {
     const check = await this.slugAvailable(dto.slug);
     if (!check.available) throw new ConflictException(check.reason);
     const plan = await this.db.one(`select * from plans where id = $1 and is_active`, [dto.planId], 'Plan');
-    const { count } = await this.db.one<{ count: number }>(`select count(*)::int as count from stores where owner_id = $1`, [user.id]);
-    if (count >= MAX_STORES_PER_USER && user.platformRole !== 'super_admin') throw new ForbiddenException(`You can own up to ${MAX_STORES_PER_USER} stores.`);
+    const { count, limit, trial_used_at } = await this.storeAllowance(user.id);
+    if (user.platformRole !== 'super_admin') {
+      if (count >= limit) throw new ForbiddenException(limit === 0 ? 'Your account cannot open stores. Contact support.' : `You can own up to ${limit} ${limit === 1 ? 'store' : 'stores'}. Contact support if you need more.`);
+      if (plan.is_trial && trial_used_at) throw new ForbiddenException('You have already used your free trial. Choose a paid plan for this store.');
+    }
     const currency = (dto.currency ?? plan.currency ?? 'PKR').toUpperCase();
     const free = Number(plan.price) === 0;
 
@@ -97,6 +111,7 @@ export class PlatformService implements OnModuleInit, OnModuleDestroy {
         [check.slug, dto.name.trim(), user.id, plan.id, currency, free ? 'active' : 'pending_payment', free, plan.duration_days],
       );
       await tx.exec(`insert into store_members (store_id, user_id, role) values ($1, $2, 'owner')`, [store.id, user.id]);
+      if (plan.is_trial) await tx.exec(`update profiles set trial_used_at = coalesce(trial_used_at, now()) where id = $1`, [user.id]);
       await tx.exec(`insert into store_customers (store_id, user_id) values ($1, $2) on conflict do nothing`, [store.id, user.id]);
       for (const [key, value] of Object.entries(defaultStoreSettings(store.name, currency, user.email))) {
         await this.settings.set(store.id, key, value, !PRIVATE_SETTINGS.has(key), tx);
@@ -159,7 +174,10 @@ export class PlatformService implements OnModuleInit, OnModuleDestroy {
     const [details, payments, plans, methods] = await Promise.all([
       this.db.one(
         `select s.id, s.slug::text as slug, s.name, s.status, s.current_period_end, s.suspended_reason, s.plan_id,
-           p.name as plan_name, p.price as plan_price, p.currency as plan_currency, p.duration_days
+           p.name as plan_name, p.price as plan_price, p.currency as plan_currency, p.duration_days, p.is_trial,
+           p.max_products, p.max_staff, coalesce(p.custom_domain, true) as custom_domain_allowed,
+           (select count(*)::int from products where store_id = s.id and status <> 'archived') as product_count,
+           (select count(*)::int from store_members m where m.store_id = s.id and m.user_id is distinct from s.owner_id) as staff_count
          from stores s left join plans p on p.id = s.plan_id where s.id = $1`,
         [store.id],
       ),
@@ -169,7 +187,7 @@ export class PlatformService implements OnModuleInit, OnModuleDestroy {
          from subscription_payments sp left join plans p on p.id = sp.plan_id where sp.store_id = $1 order by sp.created_at desc`,
         [store.id],
       ),
-      this.db.many(`select id, name, description, price, currency, duration_days, max_products, custom_domain, features from plans where is_active order by sort_order, price`),
+      this.db.many(`select id, name, description, price, currency, duration_days, max_products, max_staff, custom_domain, features from plans where is_active and not is_trial and price > 0 order by sort_order, price`),
       this.paymentMethods(),
     ]);
     return { store: details, payments, plans, paymentMethods: methods };
@@ -178,6 +196,7 @@ export class PlatformService implements OnModuleInit, OnModuleDestroy {
   async submitPayment(store: StoreContext, user: AuthUser, dto: PaymentSubmission, file?: Express.Multer.File) {
     if (!file) throw new BadRequestException('Attach a screenshot or photo of your payment receipt.');
     const plan = await this.db.one(`select * from plans where id = $1 and is_active`, [dto.planId], 'Plan');
+    if (plan.is_trial || Number(plan.price) === 0) throw new BadRequestException('The free trial cannot be renewed. Choose a paid plan.');
     const methods = await this.paymentMethods();
     const method = (methods.methods as { id: string; title: string }[]).find((m) => m.id === dto.method);
     if (!method) throw new BadRequestException('Choose one of the listed payment methods.');
@@ -366,7 +385,7 @@ export class PlatformService implements OnModuleInit, OnModuleDestroy {
     if (query.q) qb.where(`(p.email::text ilike ? or p.full_name ilike ?)`, `%${query.q}%`, `%${query.q}%`);
     const { limit, offset } = pageWindow(query);
     const rows = await this.db.many(
-      `select p.id, p.email, p.full_name, p.platform_role, p.status, p.created_at,
+      `select p.id, p.email, p.full_name, p.platform_role, p.status, p.created_at, p.max_stores, p.trial_used_at,
          (select count(*)::int from store_members m where m.user_id = p.id and m.role = 'owner') as stores_owned,
          count(*) over() as total_count
        from profiles p ${qb.whereSql} order by ${orderBy(query.sort, query.direction, { created: 'p.created_at', email: 'p.email', name: 'p.full_name', stores: 'stores_owned' }, 'p.created_at desc')} limit ${qb.param(limit)} offset ${qb.param(offset)}`,
@@ -375,11 +394,12 @@ export class PlatformService implements OnModuleInit, OnModuleDestroy {
     return toPage(rows, query);
   }
 
-  async updateUser(id: string, dto: { platformRole?: string; status?: string }, actor: AuthUser) {
-    if (id === actor.id) throw new ForbiddenException('You cannot change your own platform access.');
+  async updateUser(id: string, dto: { platformRole?: string; status?: string; maxStores?: number | null }, actor: AuthUser) {
+    if (id === actor.id && (dto.platformRole !== undefined || dto.status !== undefined)) throw new ForbiddenException('You cannot change your own platform access.');
     await this.db.one(
-      `update profiles set platform_role = coalesce($2, platform_role), status = coalesce($3::account_status, status) where id = $1 returning id`,
-      [id, dto.platformRole ?? null, dto.status ?? null],
+      `update profiles set platform_role = coalesce($2, platform_role), status = coalesce($3::account_status, status),
+         max_stores = case when $4 then $5::int else max_stores end where id = $1 returning id`,
+      [id, dto.platformRole ?? null, dto.status ?? null, dto.maxStores !== undefined, dto.maxStores ?? null],
       'User',
     );
     this.guard.invalidate(id);
