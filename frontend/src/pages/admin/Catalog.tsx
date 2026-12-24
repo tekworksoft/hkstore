@@ -44,6 +44,23 @@ const BULK_ACTIONS = [
   { value: 'delete', label: 'Delete' },
 ];
 
+const CSV_TEMPLATE = [
+  'handle,title,price,compare_at_price,category,brand,status,tags,description,variant_sku,variant_title,variant_options,variant_price,variant_stock',
+  'basmati-rice,Basmati Rice,1150,1300,Rice,Guard,active,rice|basmati,Long-grain aged basmati rice.,RICE-BAS-1KG,1 kg,Size=1 kg,1150,40',
+  'basmati-rice,Basmati Rice,1150,1300,Rice,Guard,active,rice|basmati,Long-grain aged basmati rice.,RICE-BAS-5KG,5 kg,Size=5 kg,5400,25',
+  'cooking-oil-1l,Cooking Oil 1 Litre,620,,Oil and ghee,Dalda,active,oil,Fortified cooking oil.,OIL-DAL-1L,,,,60',
+  'black-tea,Black Tea,450,,Tea and beverages,Tapal,draft,tea|chai,Strong black tea.,TEA-TAP-190G,190 g,Weight=190 g,450,50',
+].join('\n');
+
+function downloadTemplate() {
+  const url = URL.createObjectURL(new Blob([CSV_TEMPLATE], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'products-template.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 function ImportDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [result, setResult] = useState<{ created: number; updated: number; errors: string[] } | null>(null);
@@ -74,7 +91,15 @@ function ImportDialog({ open, onClose }: { open: boolean; onClose: () => void })
         </div>
       ) : (
         <div className="stack">
-          <p className="small muted">Upload a CSV with one row per variant. Required columns: <span className="mono">handle, title, price</span>. Optional: status, category, brand, compare_at_price, tags (pipe separated), featured, bestseller, variant_sku, variant_title, variant_options (Size=M;Colour=Black), variant_price, variant_stock, description. Rows are matched by handle and SKU, so exporting, editing and re-importing is safe.</p>
+          <ol className="import-steps small">
+            <li><button type="button" className="link-btn" onClick={downloadTemplate}>Download the template</button> and open it in Excel or Google Sheets.</li>
+            <li>Add one row per product. For sizes or colours, add one row per option with the same <span className="mono">handle</span>.</li>
+            <li>Save as CSV and upload it here. Categories that do not exist yet are created for you.</li>
+          </ol>
+          <details className="small muted">
+            <summary>All columns</summary>
+            <p>Required: <span className="mono">handle, title, price</span>. Optional: status (draft or active), category (name), brand, compare_at_price, tags (separate with |), featured, bestseller, description, variant_sku, variant_title, variant_options (Size=M;Colour=Black), variant_price, variant_stock. Rows are matched by handle and SKU, so you can export, edit and import again safely.</p>
+          </details>
           <input type="file" accept=".csv,text/csv" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="input" style={{ paddingTop: 10 }} />
           {error && <Alert kind="danger">{error}</Alert>}
         </div>
@@ -90,7 +115,7 @@ export function Products() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [action, setAction] = useState('');
   const [target, setTarget] = useState('');
-  const [importing, setImporting] = useState(false);
+  const [importing, setImporting] = useState(() => new URLSearchParams(window.location.search).get('import') === '1');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const categories = useOptions('/admin/categories');
   const collections = useOptions('/admin/collections', 'title');
@@ -326,9 +351,25 @@ export function ProductEditor() {
 
   const setVariant = (i: number, patch: Partial<VariantForm>) => setVariants((list) => list.map((v, idx) => (idx === i ? { ...v, ...patch } : v)));
 
+  const autoSku = (options: Record<string, string>, index: number) => {
+    const base = String(values.title ?? '').replace(/[^A-Za-z0-9 ]+/g, '').trim().split(/\s+/).map((w) => w.slice(0, 4)).join('-').toUpperCase().slice(0, 20) || 'ITEM';
+    const suffix = Object.values(options).map((v) => v.replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toUpperCase()).filter(Boolean).join('-');
+    return `${base}${suffix ? `-${suffix}` : variants.length > 1 ? `-${index + 1}` : ''}`.slice(0, 64);
+  };
+
+  const anotherRef = useRef(false);
+
   const save = async (e?: FormEvent) => {
     e?.preventDefault();
-    if (variants.some((v) => !/^[A-Za-z0-9._-]{2,64}$/.test(v.sku))) {
+    const addAnother = anotherRef.current;
+    anotherRef.current = false;
+    if (!String(values.title ?? '').trim()) {
+      toast('Give the product a title first.', 'error');
+      return;
+    }
+    const filled = variants.map((v, i) => (v.sku.trim() ? v : { ...v, sku: autoSku(v.options, i) }));
+    if (filled.some((v, i) => v !== variants[i])) setVariants(filled);
+    if (filled.some((v) => !/^[A-Za-z0-9._-]{2,64}$/.test(v.sku))) {
       toast('Every variant needs a SKU of 2–64 letters, numbers, dots, dashes or underscores.', 'error');
       return;
     }
@@ -340,17 +381,36 @@ export function ProductEditor() {
         categoryId: values.categoryId || null,
         optionNames: optionDefs.filter((o) => o.name && o.values.length).map((o) => o.name),
         collectionIds,
-        variants: variants.map((v) => ({ ...v, title: Object.values(v.options).join(' / ') || 'Default' })),
+        variants: filled.map((v) => ({ ...v, title: Object.values(v.options).join(' / ') || 'Default' })),
       };
       const saved = await api<{ id: string }>(isNew ? '/admin/products' : `/admin/products/${id}`, { method: isNew ? 'POST' : 'PATCH', body });
-      toast('Product saved');
       queryClient.invalidateQueries({ queryKey: ['admin'] });
       queryClient.invalidateQueries({ queryKey: ['product'] });
+      if (isNew && addAnother) {
+        toast(`${values.title} saved. Add the next one; category, brand and tags are kept.`);
+        setValues({ status: values.status, price: 0, tags: values.tags, isFeatured: false, isBestseller: false, categoryId: values.categoryId, brand: values.brand });
+        setVariants([{ sku: '', options: {}, price: null, compareAtPrice: null, stock: 0, lowStockThreshold: 5, isActive: true }]);
+        setOptionDefs([]);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+      toast('Product saved');
       if (isNew) navigate(`/admin/products/${saved.id}`, { replace: true });
     } catch (err) {
       toast((err as Error).message, 'error');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const duplicate = async () => {
+    try {
+      const copy = await api<{ id: string }>(`/admin/products/${id}/duplicate`, { method: 'POST' });
+      toast('Copy created as a draft. Change the title, price or options and save.');
+      queryClient.invalidateQueries({ queryKey: ['admin', '/admin/products'] });
+      navigate(`/admin/products/${copy.id}`);
+    } catch (err) {
+      toast((err as Error).message, 'error');
     }
   };
 
@@ -372,7 +432,9 @@ export function ProductEditor() {
           <>
             {!isNew && data?.status === 'active' && <ButtonLink to={`/products/${data.slug}`} target="_blank" variant="outline" icon="external">View</ButtonLink>}
             {!isNew && <Button variant="ghost" icon="trash" onClick={() => setDeleting(true)}>Delete</Button>}
-            <Button type="submit" loading={saving}>Save product</Button>
+            {!isNew && <Button variant="outline" icon="clipboard" onClick={duplicate}>Duplicate</Button>}
+            {isNew && <Button type="submit" variant="outline" icon="plus" loading={saving} onClick={() => { anotherRef.current = true; }}>Save and add another</Button>}
+            <Button type="submit" loading={saving} onClick={() => { anotherRef.current = false; }}>Save product</Button>
           </>
         }
       />

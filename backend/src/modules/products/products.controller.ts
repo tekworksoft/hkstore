@@ -68,6 +68,11 @@ export class ProductsController {
     return this.products.create(dto, this.actor(store, user, req));
   }
 
+  @Post(':id/duplicate')
+  duplicate(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser, @Req() req: Request, @CurrentStore() store: StoreContext) {
+    return this.products.duplicate(id, this.actor(store, user, req));
+  }
+
   @Patch(':id')
   update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateProductDto, @CurrentUser() user: AuthUser, @Req() req: Request, @CurrentStore() store: StoreContext) {
     return this.products.update(id, dto, this.actor(store, user, req));

@@ -3,6 +3,7 @@ import { countries } from '@/lib/countries';
 import { date, money } from '@/lib/format';
 import { ResourceConfig } from './ResourcePage';
 import { useOptions } from './shared';
+import { BulkCategories } from './BulkCategories';
 
 const active = (row: { is_active?: boolean }) => <StatusBadge status={row.is_active ? 'active' : 'draft'} />;
 const countryOptions = () => countries().map((c) => ({ value: c.code, label: c.name }));
@@ -13,6 +14,7 @@ export function useCategoryConfig(): ResourceConfig {
     title: 'Categories',
     singular: 'Category',
     endpoint: 'categories',
+    actions: <BulkCategories />,
     description: 'Organise products into a browsable hierarchy. Subcategories inherit their parent in storefront filters.',
     defaults: { isActive: true, sortOrder: 0 },
     columns: [

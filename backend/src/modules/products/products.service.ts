@@ -69,6 +69,63 @@ export class ProductsService {
     return { ...product, images, variants, collection_ids: collections.map((c) => c.collection_id) };
   }
 
+  async duplicate(id: string, actor: Actor) {
+    const source: Record<string, any> = await this.get(actor.storeId, id);
+    const base = `${source.slug}-copy`.slice(0, 74);
+    let slug = base;
+    for (let n = 2; await this.db.maybeOne(`select 1 from products where store_id = $1 and slug = $2`, [actor.storeId, slug]); n++) slug = `${base}-${n}`;
+    const suffix = slug.slice(base.length) || '';
+    const skuTag = `C${suffix.replace(/\D/g, '') || '1'}`;
+    const used = new Set((await this.db.many<{ sku: string }>(`select lower(sku::text) as sku from product_variants where store_id = $1`, [actor.storeId])).map((r) => r.sku));
+    const uniqueSku = (sku: string) => {
+      let candidate = `${sku}-${skuTag}`.slice(0, 64);
+      for (let n = 2; used.has(candidate.toLowerCase()); n++) candidate = `${sku}-${skuTag}${n}`.slice(0, 64);
+      used.add(candidate.toLowerCase());
+      return candidate;
+    };
+    return this.create(
+      {
+        title: `${source.title} (copy)`.slice(0, 160),
+        slug,
+        description: source.description ?? '',
+        status: 'draft',
+        categoryId: source.category_id,
+        brand: source.brand ?? undefined,
+        price: Number(source.price),
+        compareAtPrice: source.compare_at_price === null ? null : Number(source.compare_at_price),
+        isFeatured: false,
+        isBestseller: false,
+        tags: (source.tags ?? []).filter((t: string) => t !== 'sample'),
+        optionNames: source.option_names ?? [],
+        seoTitle: source.seo_title ?? undefined,
+        seoDescription: source.seo_description ?? undefined,
+        collectionIds: source.collection_ids ?? [],
+        variants: (source.variants as Record<string, any>[]).map((v) => ({
+          sku: uniqueSku(v.sku),
+          title: v.title,
+          options: v.options ?? {},
+          price: v.price === null ? null : Number(v.price),
+          compareAtPrice: v.compare_at_price === null || v.compare_at_price === undefined ? null : Number(v.compare_at_price),
+          stock: 0,
+          lowStockThreshold: v.low_stock_threshold ?? 5,
+          weightGrams: v.weight_grams ?? undefined,
+          isActive: v.is_active ?? true,
+        })),
+      },
+      actor,
+    );
+  }
+
+  private async findOrCreateCategory(tx: Tx, storeId: string, value: string) {
+    const name = value.trim();
+    const slug = slugify(name);
+    if (!slug) return null;
+    const found = await tx.maybeOne<{ id: string }>(`select id from categories where store_id = $1 and (slug = $2 or lower(name) = lower($3)) limit 1`, [storeId, slug, name]);
+    if (found) return found;
+    const label = /^[a-z0-9-]+$/.test(name) ? name.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()) : name;
+    return tx.one<{ id: string }>(`insert into categories (store_id, name, slug, is_active) values ($1, $2, $3, true) returning id`, [storeId, label, slug]);
+  }
+
   private async assertCapacity(tx: Tx, storeId: string, adding = 1) {
     const row = await tx.one<{ limit: number | null; count: number }>(
       `select pl.max_products as limit, (select count(*)::int from products where store_id = s.id and status <> 'archived') as count
@@ -247,7 +304,7 @@ export class ProductsService {
     const head = rows[0];
     const price = Number(head.price);
     if (!Number.isFinite(price) || price < 0) throw new Error('invalid price');
-    const category = head.category ? await tx.maybeOne(`select id from categories where slug = $1 and store_id = $2`, [head.category, storeId]) : null;
+    const category = head.category ? await this.findOrCreateCategory(tx, storeId, head.category) : null;
     const status = ['draft', 'active', 'archived'].includes(head.status) ? head.status : 'draft';
     const bool = (v?: string) => ['true', '1', 'yes'].includes((v ?? '').toLowerCase());
     const variants: VariantDto[] = rows

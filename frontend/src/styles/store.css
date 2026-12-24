@@ -191,9 +191,9 @@
   padding: clamp(1.75rem, 1rem + 4vw, 4.5rem);
   border-radius: calc(var(--radius-3) + 8px);
   background:
-    radial-gradient(60% 80% at 100% 0%, rgb(255 61 139 / 0.55) 0%, transparent 60%),
-    radial-gradient(50% 70% at 0% 100%, rgb(18 198 176 / 0.45) 0%, transparent 60%),
-    linear-gradient(120deg, #5b2bff 0%, #8f3bff 55%, #d63bff 100%);
+    radial-gradient(60% 80% at 100% 0%, color-mix(in srgb, var(--pink, #ff3d8b) 45%, transparent) 0%, transparent 60%),
+    radial-gradient(50% 70% at 0% 100%, color-mix(in srgb, #ffffff 18%, transparent) 0%, transparent 60%),
+    linear-gradient(120deg, color-mix(in srgb, var(--ember) 82%, #000000) 0%, var(--ember) 55%, color-mix(in srgb, var(--ember) 72%, #ffffff) 100%);
   color: #fff;
   overflow: hidden;
   isolation: isolate;
@@ -201,7 +201,7 @@
 
 .hero-grid .eyebrow { color: rgb(255 255 255 / 0.85); }
 .hero-grid .display em { background: linear-gradient(120deg, #ffe066, #ffb36b 50%, #ff8fc0); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.hero-grid .btn { --btn-bg: #fff; --btn-fg: #4b1fe0; --btn-border: #fff; }
+.hero-grid .btn { --btn-bg: #fff; --btn-fg: color-mix(in srgb, var(--ember) 85%, #000000); --btn-border: #fff; }
 .hero-grid .btn-ghost { --btn-bg: rgb(255 255 255 / 0.14); --btn-fg: #fff; --btn-border: rgb(255 255 255 / 0.35); }
 
 .hero-copy { display: flex; flex-direction: column; gap: var(--space-5); }

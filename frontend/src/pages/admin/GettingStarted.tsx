@@ -56,6 +56,7 @@ export function GettingStarted() {
           <h2 id="setup-title">{complete ? 'Your store is all set!' : 'Getting started'}</h2>
           <p className="small muted">{complete ? 'Every step is done. Keep adding products and sharing your link to grow.' : next ? `Next: ${next.title.toLowerCase()}. Follow the steps in order; each one takes a few minutes.` : ''}</p>
         </div>
+        {!complete && <Link to="/admin/setup" className="btn btn-sm"><Icon name="sparkle" size={14} />Guided setup</Link>}
         <button type="button" className="icon-btn" aria-label="Hide setup guide" onClick={() => { localStorage.setItem(HIDE_KEY, '1'); setHidden(true); }}>
           <Icon name="close" size={18} />
         </button>

@@ -124,3 +124,16 @@ Then run `supabase/migrations/20261226000008_plans_and_limits.sql`. It adds the 
 - **Manager:** added by the owner under Team. Can run the store and its settings, including adding staff.
 - **Staff:** handles orders, products, stock, reviews and support messages, but not settings or billing.
 - **Customer:** shops on the storefront. Shoppers can also check out as guests.
+
+## Fast store setup
+
+New owners land on **Guided setup** (`/admin/setup`) straight after creating a store. It has six steps, and each one saves as you go:
+
+1. **Business type:** pick Groceries, Fashion, Electronics, Beauty or Home and kitchen. One click adds categories, sample products with sizes and stock, delivery charges and home page text. It is safe to run again: anything that already exists is skipped.
+2. **Branding:** store name, tagline, logo and colour.
+3. **Categories:** see what you have and add many at once (one per line, `Parent > Child` for sub-categories).
+4. **Products:** add one by one with *Save and add another*, which keeps the category, brand and tags; import a spreadsheet from the downloadable template; or *Duplicate* a similar product. Sample products are tagged `sample` and can all be removed with one click.
+5. **Delivery:** set the standard charge and the free-delivery amount.
+6. **Go live:** pay for the plan, copy the store link and share it on WhatsApp.
+
+CSV import creates any category that does not exist yet, so a spreadsheet can set up the whole catalogue in one go.

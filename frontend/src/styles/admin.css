@@ -438,3 +438,40 @@
 .store-limit { width: 90px; }
 @media (max-width: 760px) { .plan-guide { grid-template-columns: 1fr; } }
 .billing-save { color: #16a34a; font-size: var(--step--1); }
+.import-steps { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+
+.wiz-steps { list-style: none; margin: 0 0 16px; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.wiz-steps li button { width: 100%; display: flex; align-items: center; gap: 8px; padding: 12px 10px 10px; border: 0; border-top: 3px solid var(--line); background: none; font: inherit; color: var(--muted); cursor: pointer; text-align: left; transition: color var(--dur-2), border-color var(--dur-2); }
+.wiz-steps li button:hover { color: var(--ink); }
+.wiz-step-dot { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--paper-2); font-size: 12px; font-weight: 800; transition: all var(--dur-2); }
+.wiz-step-label { font-size: var(--step--1); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wiz-steps li[data-state='done'] button { border-color: var(--success, #16a34a); }
+.wiz-steps li[data-state='done'] .wiz-step-dot { background: var(--success, #16a34a); color: #fff; }
+.wiz-steps li[data-state='current'] button { border-color: var(--ember); color: var(--ink); }
+.wiz-steps li[data-state='current'] .wiz-step-dot { background: var(--ember); color: var(--ember-ink, #fff); box-shadow: 0 0 0 4px var(--ember-soft); }
+.wiz-card { display: grid; gap: 18px; animation: rise-in 420ms cubic-bezier(.2,.8,.2,1) both; }
+.wiz-head { display: flex; align-items: center; gap: 14px; }
+.wiz-head > div { flex: 1; }
+.wiz-head h2 { margin: 2px 0 0; font-size: var(--step-1); }
+.wiz-head-icon { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 14px; background: var(--brand-gradient, var(--ember)); color: #fff; }
+.wiz-kits, .wiz-ways { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.wiz-kit, .wiz-way { display: grid; gap: 6px; align-content: start; text-align: left; padding: 16px; border-radius: 16px; border: 1.5px solid var(--line); background: var(--surface); font: inherit; color: var(--ink); cursor: pointer; text-decoration: none; transition: border-color var(--dur-2), transform var(--dur-1), box-shadow var(--dur-2); }
+.wiz-kit:hover, .wiz-way:hover { border-color: var(--ember); transform: translateY(-2px); box-shadow: 0 10px 24px rgba(15,17,40,.08); }
+.wiz-kit[aria-checked='true'] { border-color: var(--ember); background: var(--ember-soft); box-shadow: 0 0 0 3px var(--ember-soft); }
+.wiz-kit-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: var(--ember-soft); color: var(--ember); }
+.wiz-preview { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; padding: 16px; border-radius: 16px; background: color-mix(in srgb, var(--paper-2) 60%, var(--surface)); border: 1px dashed var(--line-strong); animation: rise-in 300ms ease both; }
+.wiz-preview p { margin: 0; }
+.wiz-opts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 20px; padding-top: 10px; border-top: 1px solid var(--line); }
+.wiz-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+.wiz-done { display: grid; justify-items: center; text-align: center; gap: 10px; padding: 18px; }
+.wiz-done h3, .wiz-done p { margin: 0; }
+.wiz-done-icon { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--success, #16a34a); color: #fff; animation: badge-in 420ms var(--ease-out) both; }
+.wiz-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.wiz-chip { padding: 6px 12px; border-radius: 999px; background: var(--ember-soft); color: var(--ember); font-size: var(--step--1); font-weight: 700; }
+.wiz-chip[data-child] { background: var(--paper-2); color: var(--ink); font-weight: 600; }
+.wiz-delivery { display: grid; grid-template-columns: repeat(2, minmax(0, 220px)); gap: 12px; }
+.wiz-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; color: var(--muted); }
+.wiz-list li { display: flex; align-items: center; gap: 6px; }
+.wiz-share { display: grid; gap: 8px; padding: 18px; border-radius: 16px; background: var(--ember-soft); }
+.wiz-share a strong { font-size: var(--step-1); }
+@media (max-width: 760px) { .wiz-steps { grid-template-columns: repeat(6, minmax(0, 1fr)); } .wiz-step-label { display: none; } .wiz-preview, .wiz-delivery { grid-template-columns: 1fr; } .wiz-steps li button { justify-content: center; } }

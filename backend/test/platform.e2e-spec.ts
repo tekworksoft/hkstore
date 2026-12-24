@@ -334,4 +334,40 @@ describe('Multi-store platform (e2e)', () => {
       .field('planId', trialId).field('method', 'easypaisa').field('amount', '0').field('reference', 'X1');
     expect([400, 404]).toContain(renew.status);
   });
+
+  it('fills a store from a starter kit, bulk categories, duplicates and CSV import', async () => {
+    const as = (req: any) => req.set(auth(ownerToken)).set('x-store-slug', 'ali-fashion');
+    const kits = await as(http.get('/admin/setup/kits')).expect(200);
+    expect(kits.body.kits.map((k: any) => k.id)).toContain('groceries');
+    const applied = await as(http.post('/admin/setup/kits')).send({ kit: 'groceries' }).expect(201);
+    expect(applied.body).toMatchObject({ categories: 8, products: 6, homepage: true });
+    expect(applied.body.shipping).toBeGreaterThanOrEqual(3);
+    const again = await as(http.post('/admin/setup/kits')).send({ kit: 'groceries' }).expect(201);
+    expect(again.body).toMatchObject({ categories: 0, products: 0, shipping: 0 });
+    const rice = await db.one(`select p.status, c.name as category, (select count(*)::int from product_variants v where v.product_id = p.id) as variants from products p join categories c on c.id = p.category_id join stores s on s.id = p.store_id where s.slug = 'ali-fashion' and p.slug = 'super-kernel-basmati-rice'`);
+    expect(rice).toMatchObject({ status: 'active', category: 'Rice', variants: 2 });
+    const home = await db.one(`select value from store_settings ss join stores s on s.id = ss.store_id where s.slug = 'ali-fashion' and key = 'homepage'`);
+    expect(home.value.heroTitle).toBe('Your kirana store, now online.');
+
+    const bulk = await as(http.post('/admin/setup/categories')).send({ text: 'Frozen food\nFrozen food > Ice cream\nSnacks\n' }).expect(201);
+    expect(bulk.body.created).toBe(2);
+    expect(bulk.body.names).toEqual(['Frozen food', 'Ice cream']);
+
+    const source = await db.one(`select p.id from products p join stores s on s.id = p.store_id where s.slug = 'ali-fashion' and p.slug = 'super-kernel-basmati-rice'`);
+    const copy = await as(http.post(`/admin/products/${source.id}/duplicate`)).expect(201);
+    expect(copy.body).toMatchObject({ slug: 'super-kernel-basmati-rice-copy', status: 'draft', title: 'Super Kernel Basmati Rice (copy)' });
+    expect(copy.body.variants.map((v: any) => v.sku)).toEqual(['RICE-BAS-1KG-C1', 'RICE-BAS-5KG-C1']);
+    const copy2 = await as(http.post(`/admin/products/${source.id}/duplicate`)).expect(201);
+    expect(copy2.body.slug).toBe('super-kernel-basmati-rice-copy-2');
+
+    const csv = 'handle,title,price,category,status\nhoney-jar,Pure Honey,900,Honey and spreads,active\n';
+    const imported = await as(http.post('/admin/products/import')).attach('file', Buffer.from(csv), { filename: 'p.csv', contentType: 'text/csv' }).expect(201);
+    expect(imported.body.created).toBe(1);
+    const honey = await db.one(`select c.name from products p join categories c on c.id = p.category_id join stores s on s.id = p.store_id where s.slug = 'ali-fashion' and p.slug = 'honey-jar'`);
+    expect(honey.name).toBe('Honey and spreads');
+
+    const removed = await as(http.delete('/admin/setup/samples')).expect(200);
+    expect(removed.body.removed).toBe(6);
+    expect((await as(http.get('/admin/setup/kits')).expect(200)).body.samples).toBe(0);
+  });
 });

@@ -29,7 +29,8 @@ const FALLBACK: Bootstrap = {
 const StoreContext = createContext<StoreContextValue>({ ...FALLBACK, ready: false, missing: false, categoryTree: [] });
 
 function useBranding(source: Bootstrap | undefined) {
-  useBrandColors(source?.settings.store.primaryColor);
+  const primary = source?.settings.store.primaryColor;
+  useBrandColors(primary, primary ? (source?.settings.store as { accentColor?: string } | undefined)?.accentColor || primary : undefined);
   useFavicon(source?.settings.store.faviconUrl);
 }
 

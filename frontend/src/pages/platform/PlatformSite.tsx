@@ -430,7 +430,7 @@ export function StartStore() {
       queryClient.invalidateQueries({ queryKey: ['platform', 'my-stores'] });
       queryClient.invalidateQueries({ queryKey: ['platform', 'allowance'] });
       queryClient.invalidateQueries({ queryKey: ['account'] });
-      navigate(`/dashboard/${store.slug}/${store.status === 'active' ? '' : 'billing'}`);
+      navigate(`/dashboard/${store.slug}/setup`);
     },
   });
 
