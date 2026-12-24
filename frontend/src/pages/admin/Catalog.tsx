@@ -5,13 +5,15 @@ import { Button, ButtonLink } from '@/components/ui/Button';
 import { DataTable } from '@/components/ui/DataTable';
 import { ProductImage } from '@/components/ui/Display';
 import { Checkbox, SelectField, TextField } from '@/components/ui/Field';
-import { Alert, EmptyState, ErrorState, PageLoader, StatusBadge, useToast } from '@/components/ui/Feedback';
+import { Alert, EmptyState, ErrorState, PageLoader, useToast } from '@/components/ui/Feedback';
 import { FieldDef, FormFields, FormValues } from '@/components/ui/FormFields';
 import { Icon } from '@/components/ui/Icon';
 import { ConfirmDialog, Modal } from '@/components/ui/Overlay';
 import { api, downloadFile } from '@/lib/api';
 import { dateTime, money, number } from '@/lib/format';
 import { AdminPageHead, FilterSelect, SearchInput, statusOptions, useAdminList, useAdminMutation, useListParams, useOptions } from './shared';
+import { ImageUrlAdder } from '@/components/ui/ImageUrl';
+import { QuickAddProduct, QuickCell } from './QuickProduct';
 
 interface ProductRow {
   id: string;
@@ -116,6 +118,18 @@ export function Products() {
   const [action, setAction] = useState('');
   const [target, setTarget] = useState('');
   const [importing, setImporting] = useState(() => new URLSearchParams(window.location.search).get('import') === '1');
+  const [quickAdd, setQuickAdd] = useState(() => new URLSearchParams(window.location.search).get('quick') === '1');
+  const queryClientQuick = useQueryClient();
+  const toastQuick = useToast();
+  const quick = async (id: string, body: { price?: number; stock?: number; status?: string }) => {
+    try {
+      await api(`/admin/products/${id}/quick`, { method: 'PATCH', body });
+      queryClientQuick.invalidateQueries({ queryKey: ['admin', '/admin/products'] });
+      toastQuick(body.status ? `Status changed to ${body.status}` : body.price !== undefined ? 'Price updated' : 'Stock updated');
+    } catch (e) {
+      toastQuick((e as Error).message, 'error');
+    }
+  };
   const [confirmDelete, setConfirmDelete] = useState(false);
   const categories = useOptions('/admin/categories');
   const collections = useOptions('/admin/collections', 'title');
@@ -141,6 +155,7 @@ export function Products() {
           <>
             <Button variant="outline" icon="download" onClick={() => downloadFile('/admin/products/export', 'products.csv')}>Export</Button>
             <Button variant="outline" icon="upload" onClick={() => setImporting(true)}>Import</Button>
+            <Button variant="outline" icon="sparkle" onClick={() => setQuickAdd(true)}>Quick add</Button>
             <ButtonLink to="/admin/products/new" icon="plus">Add product</ButtonLink>
           </>
         }
@@ -192,15 +207,25 @@ export function Products() {
               </span>
             ),
           },
-          { key: 'status', header: 'Status', sortKey: 'status', render: (r) => <StatusBadge status={r.status} /> },
+          {
+            key: 'status', header: 'Status', sortKey: 'status',
+            render: (r) => (
+              <select className={`select select-sm quick-status is-${r.status}`} aria-label={`Status of ${r.title}`} value={r.status} onChange={(e) => quick(r.id, { status: e.target.value })}>
+                <option value="active">Active</option>
+                <option value="draft">Draft</option>
+                <option value="archived">Archived</option>
+              </select>
+            ),
+          },
           { key: 'category_name', header: 'Category', render: (r) => r.category_name ?? '—' },
-          { key: 'stock', header: 'Stock', align: 'right', render: (r) => <span style={{ color: r.stock === 0 ? 'var(--danger)' : undefined, fontWeight: r.stock === 0 ? 700 : undefined }}>{number(r.stock)}</span> },
-          { key: 'price', header: 'Price', align: 'right', sortKey: 'price', render: (r) => money(r.price) },
+          { key: 'stock', header: 'Stock', align: 'right', render: (r) => <span className={r.stock === 0 ? 'quick-out' : undefined}><QuickCell title="Stock" value={r.stock} format={(v) => number(v)} disabled={r.variant_count > 1 ? `${r.variant_count} sizes or colours: change stock in the product editor or on Inventory` : undefined} onSave={(stock) => quick(r.id, { stock })} /></span> },
+          { key: 'price', header: 'Price', align: 'right', sortKey: 'price', render: (r) => <QuickCell title="Price" value={r.price} format={(v) => money(v)} onSave={(price) => quick(r.id, { price })} /> },
           { key: 'sales_count', header: 'Sold', align: 'right', sortKey: 'sales', render: (r) => number(r.sales_count) },
         ]}
         empty={<EmptyState icon="tag" title="No products found" action={<ButtonLink to="/admin/products/new" icon="plus">Add product</ButtonLink>}>Adjust the filters or add your first product.</EmptyState>}
       />
       <ImportDialog open={importing} onClose={() => setImporting(false)} />
+      <QuickAddProduct open={quickAdd} onClose={() => setQuickAdd(false)} />
       <ConfirmDialog open={confirmDelete} onClose={() => setConfirmDelete(false)} onConfirm={() => bulk.mutate()} title={`Delete ${selected.size} products?`} message="Products that appear in past orders are archived instead of deleted to keep order history intact." confirmLabel="Delete" danger loading={bulk.isPending} />
     </>
   );
@@ -305,6 +330,29 @@ function ImageManager({ productId, images, onChange }: { productId: string; imag
         <span className="tiny">JPEG, PNG, WebP, AVIF · 8 MB max</span>
       </button>
       <input ref={input} type="file" accept="image/jpeg,image/png,image/webp,image/avif" multiple hidden onChange={(e: ChangeEvent<HTMLInputElement>) => e.target.files && upload(e.target.files)} />
+      <div className="image-grid-url">
+        <ImageUrlAdder onAdd={async (url) => { await api(`/admin/products/${productId}/images/url`, { method: 'POST', body: { url } }); onChange(); }} />
+      </div>
+    </div>
+  );
+}
+
+function PendingImages({ urls, onChange }: { urls: string[]; onChange: (urls: string[]) => void }) {
+  return (
+    <div className="image-grid">
+      {urls.map((url, i) => (
+        <div className="image-tile" key={url}>
+          <img src={url} alt="" referrerPolicy="no-referrer" />
+          {i === 0 && <span className="badge badge-ink">Cover</span>}
+          <div className="image-tile-actions">
+            <button type="button" onClick={() => onChange(urls.filter((u) => u !== url))} aria-label="Remove image"><Icon name="trash" size={14} /></button>
+          </div>
+        </div>
+      ))}
+      <div className="image-grid-url">
+        <ImageUrlAdder onAdd={(url) => { if (urls.includes(url)) throw new Error('This image is already added.'); onChange([...urls, url].slice(0, 10)); }} />
+        <p className="tiny muted">To upload photos from your phone or computer instead, save the product first.</p>
+      </div>
     </div>
   );
 }
@@ -322,6 +370,7 @@ export function ProductEditor() {
   const [optionDefs, setOptionDefs] = useState<{ name: string; values: string[] }[]>([]);
   const [variants, setVariants] = useState<VariantForm[]>([{ sku: '', options: {}, price: null, compareAtPrice: null, stock: 0, lowStockThreshold: 5, isActive: true }]);
   const [collectionIds, setCollectionIds] = useState<string[]>([]);
+  const [pendingUrls, setPendingUrls] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -381,6 +430,7 @@ export function ProductEditor() {
         categoryId: values.categoryId || null,
         optionNames: optionDefs.filter((o) => o.name && o.values.length).map((o) => o.name),
         collectionIds,
+        ...(isNew && pendingUrls.length ? { imageUrls: pendingUrls } : {}),
         variants: filled.map((v) => ({ ...v, title: Object.values(v.options).join(' / ') || 'Default' })),
       };
       const saved = await api<{ id: string }>(isNew ? '/admin/products' : `/admin/products/${id}`, { method: isNew ? 'POST' : 'PATCH', body });
@@ -391,6 +441,7 @@ export function ProductEditor() {
         setValues({ status: values.status, price: 0, tags: values.tags, isFeatured: false, isBestseller: false, categoryId: values.categoryId, brand: values.brand });
         setVariants([{ sku: '', options: {}, price: null, compareAtPrice: null, stock: 0, lowStockThreshold: 5, isActive: true }]);
         setOptionDefs([]);
+        setPendingUrls([]);
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
@@ -445,7 +496,7 @@ export function ProductEditor() {
           </div>
           <div className="card">
             <h2 className="card-title">Images</h2>
-            {isNew ? <p className="small muted">Save the product first, then upload images. They are optimised to WebP in two sizes automatically.</p> : <ImageManager productId={id!} images={data?.images ?? []} onChange={() => refetch()} />}
+            {isNew ? <PendingImages urls={pendingUrls} onChange={setPendingUrls} /> : <ImageManager productId={id!} images={data?.images ?? []} onChange={() => refetch()} />}
           </div>
           <div className="card stack">
             <div className="spread">

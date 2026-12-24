@@ -66,7 +66,7 @@ function KitStep({ onDone }: { onDone: () => void }) {
       <p className="muted">Pick the closest match. We fill in categories, a few sample products, delivery charges and your home page text, so you only change what is different. You can skip this and start empty.</p>
       <div className="wiz-kits" role="radiogroup" aria-label="Type of business">
         {data.kits.map((k) => (
-          <button key={k.id} type="button" role="radio" aria-checked={kit === k.id} className="wiz-kit" onClick={() => setKit(k.id)}>
+          <button key={k.id} type="button" role="radio" aria-checked={kit === k.id} className="wiz-kit" onClick={() => { setKit(k.id); requestAnimationFrame(() => document.getElementById('wiz-apply')?.scrollIntoView({ behavior: 'smooth', block: 'center' })); }}>
             <span className="wiz-kit-icon"><Icon name={KIT_ICONS[k.id] ?? 'bag'} size={20} /></span>
             <strong>{k.label}</strong>
             <span className="small muted">{k.description}</span>
@@ -98,7 +98,7 @@ function KitStep({ onDone }: { onDone: () => void }) {
       )}
       <div className="wiz-actions">
         <Button variant="ghost" onClick={onDone}>Skip, start empty</Button>
-        <Button icon="sparkle" disabled={!kit} loading={apply.isPending} onClick={() => apply.mutate()}>Fill in my store</Button>
+        <Button id="wiz-apply" icon="sparkle" disabled={!kit} loading={apply.isPending} onClick={() => apply.mutate()}>{chosen ? `Fill in my ${chosen.label.toLowerCase()} store` : 'Choose a type above'}</Button>
       </div>
     </div>
   );
@@ -190,10 +190,15 @@ function ProductsStep({ onDone }: { onDone: () => void }) {
     <div className="stack">
       <p className="muted">You have <strong>{data?.total ?? 0}</strong> products{samples ? `, including ${samples} samples` : ''}. Choose the quickest way to add yours:</p>
       <div className="wiz-ways">
+        <Link to="/admin/products?quick=1" className="wiz-way" data-best="true">
+          <span className="wiz-kit-icon"><Icon name="sparkle" size={20} /></span>
+          <strong>Quick add <span className="badge badge-success">Fastest</span></strong>
+          <span className="small muted">Name, price, stock and a picture link. Press Enter and the next one starts straight away.</span>
+        </Link>
         <Link to="/admin/products/new" className="wiz-way">
           <span className="wiz-kit-icon"><Icon name="plus" size={20} /></span>
-          <strong>Add one by one</strong>
-          <span className="small muted">Use <em>Save and add another</em>: category, brand and tags stay filled in for the next product.</span>
+          <strong>Full details</strong>
+          <span className="small muted">Sizes, colours, SEO and more. <em>Save and add another</em> keeps the category, brand and tags.</span>
         </Link>
         <Link to="/admin/products?import=1" className="wiz-way">
           <span className="wiz-kit-icon"><Icon name="upload" size={20} /></span>

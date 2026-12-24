@@ -129,7 +129,7 @@ Then run `supabase/migrations/20261226000008_plans_and_limits.sql`. It adds the 
 
 New owners land on **Guided setup** (`/admin/setup`) straight after creating a store. It has six steps, and each one saves as you go:
 
-1. **Business type:** pick Groceries, Fashion, Electronics, Beauty or Home and kitchen. One click adds categories, sample products with sizes and stock, delivery charges and home page text. It is safe to run again: anything that already exists is skipped.
+1. **Business type:** pick from 13 kits: Groceries, Fruits and vegetables, Bakery, Pharmacy (over-the-counter only), Fashion, Electronics, Beauty, Home and kitchen, Books and stationery, Kids and toys, Sports, Pet supplies, or Jewellery and watches. Each kit has a full category tree (for example 47 categories for Groceries). One click adds categories, sample products with sizes and stock, delivery charges and home page text. It is safe to run again: anything that already exists is skipped.
 2. **Branding:** store name, tagline, logo and colour.
 3. **Categories:** see what you have and add many at once (one per line, `Parent > Child` for sub-categories).
 4. **Products:** add one by one with *Save and add another*, which keeps the category, brand and tags; import a spreadsheet from the downloadable template; or *Duplicate* a similar product. Sample products are tagged `sample` and can all be removed with one click.
@@ -137,3 +137,13 @@ New owners land on **Guided setup** (`/admin/setup`) straight after creating a s
 6. **Go live:** pay for the plan, copy the store link and share it on WhatsApp.
 
 CSV import creates any category that does not exist yet, so a spreadsheet can set up the whole catalogue in one go.
+
+
+### Images by link
+
+Products, logos and banners can use a direct image link instead of an upload. Paste the link and the picture shows straight away. Google Images, Google Drive (shared with anyone) and Dropbox links are converted automatically, and links that do not open a picture are rejected with a clear message. New products can have image links before the first save, and CSV import accepts an `image_url` column (separate several links with `|`). The Content-Security-Policy in `frontend/public/_headers` allows images from any `https://` address so these links display.
+
+### Fewer clicks
+
+- **Quick add** on Products: name, price, stock, category and a picture link. Press Enter and the next one starts.
+- Change **price, stock and status** straight from the product list. Stock can be edited here for products without sizes or colours.

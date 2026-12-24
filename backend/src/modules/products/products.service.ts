@@ -155,6 +155,9 @@ export class ProductsService {
       const variants = dto.variants?.length ? dto.variants : [{ sku: `${slugify(dto.title).slice(0, 20).toUpperCase()}-${product.id.slice(0, 4).toUpperCase()}`, stock: 0 }];
       await this.syncVariants(tx, actor.storeId, product.id, variants, actor.id);
       if (dto.collectionIds) await this.syncCollections(tx, product.id, dto.collectionIds);
+      for (const [i, url] of (dto.imageUrls ?? []).entries()) {
+        await tx.exec(`insert into product_images (product_id, url, alt, sort_order) values ($1, $2, $3, $4)`, [product.id, url.trim(), dto.title, i]);
+      }
       await this.audit.log({ storeId: actor.storeId, actorId: actor.id, action: 'create', entity: 'Product', entityId: product.id, data: { title: dto.title }, ip: actor.ip }, tx);
       return product.id as string;
     });
@@ -231,6 +234,41 @@ export class ProductsService {
       [productId, stored.url, stored.storagePath, alt?.trim() || product.title, stored.width, stored.height],
     );
     await this.audit.log({ storeId: actor.storeId, actorId: actor.id, action: 'add_image', entity: 'Product', entityId: productId, ip: actor.ip });
+    return image;
+  }
+
+  async quickEdit(id: string, dto: { price?: number; stock?: number; status?: string }, actor: Actor) {
+    await this.db.transaction(async (tx) => {
+      const product = await tx.one(`select id, status, published_at from products where id = $1 and store_id = $2 for update`, [id, actor.storeId], 'Product');
+      if (dto.price !== undefined || dto.status !== undefined) {
+        await tx.exec(
+          `update products set price = coalesce($2, price), status = coalesce($3::product_status, status),
+             published_at = case when $3 = 'active' and published_at is null then now() else published_at end where id = $1`,
+          [id, dto.price ?? null, dto.status ?? null],
+        );
+      }
+      if (dto.stock !== undefined) {
+        const variants = await tx.many<{ id: string; stock: number }>(`select id, stock from product_variants where product_id = $1`, [product.id]);
+        if (variants.length !== 1) throw new BadRequestException('This product has several sizes or colours. Change stock for each one in the product editor or on Inventory.');
+        if (dto.stock !== variants[0].stock) await this.inventory.adjust({ variantId: variants[0].id, delta: dto.stock - variants[0].stock, reason: 'quick_edit', actorId: actor.id }, tx);
+      }
+      await this.audit.log({ storeId: actor.storeId, actorId: actor.id, action: 'quick_edit', entity: 'Product', entityId: id, data: dto, ip: actor.ip }, tx);
+    });
+    return this.db.one(
+      `select p.id, p.price, p.status, (select coalesce(sum(stock), 0)::int from product_variants where product_id = p.id) as stock from products p where p.id = $1`,
+      [id],
+    );
+  }
+
+  async addImageUrl(productId: string, url: string, alt: string | undefined, actor: Actor) {
+    const product = await this.db.one(`select id, title from products where id = $1 and store_id = $2`, [productId, actor.storeId], 'Product');
+    const { count } = await this.db.one<{ count: number }>(`select count(*)::int as count from product_images where product_id = $1`, [productId]);
+    if (count >= 20) throw new BadRequestException('A product can have up to 20 images.');
+    const image = await this.db.one(
+      `insert into product_images (product_id, url, alt, sort_order) values ($1, $2, $3, (select coalesce(max(sort_order) + 1, 0) from product_images where product_id = $1)) returning *`,
+      [productId, url.trim(), alt?.trim() || product.title],
+    );
+    await this.audit.log({ storeId: actor.storeId, actorId: actor.id, action: 'add_image', entity: 'Product', entityId: productId, data: { url }, ip: actor.ip });
     return image;
   }
 
@@ -332,6 +370,12 @@ export class ProductsService {
       await this.assertCapacity(tx, storeId);
       const created = await tx.one(...insertSql('products', { ...data, store_id: storeId, slug: handle, published_at: status === 'active' ? new Date() : null }, 'id'));
       productId = created.id;
+    }
+    const imageUrls = (head.image_url || head.image_urls || '').split('|').map((u) => u.trim()).filter((u) => /^https:\/\/\S+$/i.test(u) && u.length <= 2000).slice(0, 10);
+    if (imageUrls.length) {
+      const known = new Set((await tx.many<{ url: string }>(`select url from product_images where product_id = $1`, [productId])).map((r) => r.url));
+      let order = known.size;
+      for (const url of imageUrls) if (!known.has(url)) await tx.exec(`insert into product_images (product_id, url, alt, sort_order) values ($1, $2, $3, $4)`, [productId, url, head.title, order++]);
     }
     if (variants.length) {
       const known = await tx.many(`select id, sku::text as sku from product_variants where product_id = $1`, [productId]);

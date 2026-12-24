@@ -636,3 +636,17 @@
 .billing-toggle button { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; padding: 9px 18px; border-radius: 999px; font: inherit; font-weight: 700; font-size: var(--step--1); color: var(--muted); cursor: pointer; transition: all var(--dur-2); }
 .billing-toggle button[aria-pressed='true'] { background: var(--surface); color: var(--ink); box-shadow: 0 4px 14px rgba(15,17,40,.1); }
 .billing-toggle span { padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, #16a34a 14%, transparent); color: #16a34a; font-size: 11px; }
+
+.input-affix { position: relative; display: flex; align-items: center; }
+.input-affix .input { padding-left: 44px; min-height: 52px; font-size: var(--step-0); border-radius: 14px; }
+.input-affix .input:has(+ .input-affix-btn) { padding-right: 50px; }
+.input-affix-icon { position: absolute; left: 15px; color: var(--muted); pointer-events: none; transition: color var(--dur-2); }
+.input-affix:focus-within .input-affix-icon { color: var(--ember); }
+.input-affix[data-invalid='true'] .input { border-color: var(--danger); background: color-mix(in srgb, var(--danger) 4%, var(--surface)); }
+.input-affix[data-invalid='true'] .input-affix-icon { color: var(--danger); }
+.input-affix[data-invalid='true'] { animation: auth-shake 320ms ease; }
+.input-affix-btn { position: absolute; right: 6px; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: pointer; transition: background var(--dur-1), color var(--dur-1); }
+.input-affix-btn:hover { background: var(--paper-2); color: var(--ink); }
+.input-affix-btn:focus-visible { outline: 2px solid var(--focus, var(--ember)); outline-offset: 1px; }
+@keyframes auth-shake { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
+.caps-warning { display: inline-flex; align-items: center; gap: 4px; color: var(--warning, #d97706); font-weight: 700; }

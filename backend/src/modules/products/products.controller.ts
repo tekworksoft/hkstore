@@ -10,7 +10,7 @@ import { clientIp } from '../../common/http/request-context';
 import { toCsv } from '../../common/utils/csv';
 import { CurrentStore, StoreContext } from '../../common/store/store-context';
 import { ALLOWED_IMAGE_TYPES, MAX_UPLOAD_BYTES } from '../media/storage.service';
-import { BulkProductDto, ImageMetaDto, ProductAdminQuery, ProductDto, ReorderImagesDto, UpdateProductDto } from './product.dto';
+import { BulkProductDto, ImageMetaDto, ImageUrlDto, ProductAdminQuery, QuickEditDto, ProductDto, ReorderImagesDto, UpdateProductDto } from './product.dto';
 import { EXPORT_COLUMNS, ProductsService } from './products.service';
 
 const imageUpload = FileInterceptor('file', {
@@ -68,6 +68,11 @@ export class ProductsController {
     return this.products.create(dto, this.actor(store, user, req));
   }
 
+  @Patch(':id/quick')
+  quick(@Param('id', ParseUUIDPipe) id: string, @Body() dto: QuickEditDto, @CurrentUser() user: AuthUser, @Req() req: Request, @CurrentStore() store: StoreContext) {
+    return this.products.quickEdit(id, dto, this.actor(store, user, req));
+  }
+
   @Post(':id/duplicate')
   duplicate(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser, @Req() req: Request, @CurrentStore() store: StoreContext) {
     return this.products.duplicate(id, this.actor(store, user, req));
@@ -89,6 +94,11 @@ export class ProductsController {
   addImage(@Param('id', ParseUUIDPipe) id: string, @UploadedFile() file: Express.Multer.File, @Body('alt') alt: string, @CurrentUser() user: AuthUser, @Req() req: Request, @CurrentStore() store: StoreContext) {
     if (!file) throw new BadRequestException('Attach an image file.');
     return this.products.addImage(id, file, alt, this.actor(store, user, req));
+  }
+
+  @Post(':id/images/url')
+  addImageUrl(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ImageUrlDto, @CurrentUser() user: AuthUser, @Req() req: Request, @CurrentStore() store: StoreContext) {
+    return this.products.addImageUrl(id, dto.url, dto.alt, this.actor(store, user, req));
   }
 
   @Put(':id/images/order')

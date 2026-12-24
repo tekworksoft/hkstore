@@ -866,6 +866,20 @@
 }
 
 .store-gate p { max-width: 42ch; }
+.store-gate { background: radial-gradient(70% 55% at 50% 0%, color-mix(in srgb, var(--ember) 22%, transparent), transparent 70%), radial-gradient(50% 40% at 100% 100%, color-mix(in srgb, var(--pink, var(--ember)) 14%, transparent), transparent 70%), var(--paper); }
+.store-gate-card { display: grid; justify-items: center; gap: 14px; width: min(560px, 100%); padding: clamp(28px, 5vw, 48px); border-radius: 32px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(15, 17, 40, 0.12); animation: rise 600ms var(--ease-out, ease) both; }
+.store-gate-logo { display: grid; place-items: center; min-height: 120px; }
+.store-gate-logo img { display: block; max-height: 140px; max-width: min(340px, 80vw); width: auto; height: auto; object-fit: contain; }
+.store-gate-mark .logo-mark { width: 112px; height: 112px; filter: drop-shadow(0 18px 30px color-mix(in srgb, var(--ember) 35%, transparent)); animation: float 5s ease-in-out infinite; }
+.store-gate-name { margin: -4px 0 0; font-size: clamp(1.6rem, 4vw, 2.2rem); font-weight: 800; letter-spacing: -0.02em; }
+.store-gate-pill { padding: 6px 14px; border-radius: 999px; background: var(--ember-soft); color: var(--ember); font-size: var(--step--2); font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; }
+.store-gate-card h1 { margin: 0; font-size: clamp(1.6rem, 4vw, 2.4rem); letter-spacing: -0.03em; line-height: 1.1; }
+.store-gate-card p { margin: 0; }
+.store-gate-tagline { font-style: italic; color: var(--ink-2, var(--ink)); }
+.store-gate-contact { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.store-gate-contact:empty { display: none; }
+.store-gate-contact .btn { gap: 6px; }
+.store-gate-owner { font-size: var(--step--1); color: var(--muted); }
 
 .owner-bar {
   display: flex;

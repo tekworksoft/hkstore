@@ -4,10 +4,12 @@ import { api } from '@/lib/api';
 import { Checkbox, FieldShell, Option, SelectField, TextArea, TextField } from './Field';
 import { useToast } from './Feedback';
 import { Icon } from './Icon';
+import { IMAGE_LINK_HELP, normaliseImageUrl } from './ImageUrl';
 import { PALETTES } from '@/lib/palettes';
 
 function ImageField({ def, value, onChange, error }: { def: FieldDef; value: string; onChange: (v: string) => void; error?: string }) {
   const [busy, setBusy] = useState(false);
+  const [broken, setBroken] = useState<string | null>(null);
   const toast = useToast();
   const upload = async (file: File | undefined) => {
     if (!file) return;
@@ -24,12 +26,12 @@ function ImageField({ def, value, onChange, error }: { def: FieldDef; value: str
     }
   };
   return (
-    <FieldShell label={def.label} hint={def.hint} tip={def.tip} error={error} className="span-all">
+    <FieldShell label={def.label} hint={value && broken === value ? <span className="field-error">This link does not show a picture. {IMAGE_LINK_HELP}</span> : def.hint ?? 'Upload a picture, or paste a direct image link.'} tip={def.tip} error={error} className="span-all">
       {() => (
       <div className="image-field">
-        <div className="image-field-preview">{value ? <img src={value} alt="" /> : <Icon name="image" />}</div>
+        <div className="image-field-preview" data-broken={value && broken === value ? 'true' : undefined}>{value && broken !== value ? <img src={value} alt="" referrerPolicy="no-referrer" onError={() => setBroken(value)} onLoad={() => setBroken(null)} /> : <Icon name={value ? 'alert' : 'image'} />}</div>
         <div className="stack" style={{ '--stack-gap': '8px', flex: 1, minWidth: 0 } as React.CSSProperties}>
-          <input className="input input-sm" value={value} placeholder="https://…" onChange={(e) => onChange(e.target.value)} aria-label={`${def.label} URL`} />
+          <input className="input input-sm" value={value} placeholder="Paste an image link: https://…" onChange={(e) => onChange(e.target.value)} onBlur={(e) => e.target.value && onChange(normaliseImageUrl(e.target.value))} onPaste={(e) => { const t = e.clipboardData.getData('text'); if (t) { e.preventDefault(); onChange(normaliseImageUrl(t)); } }} aria-label={`${def.label} URL`} />
           <div className="cluster" style={{ '--cluster-gap': '8px' } as React.CSSProperties}>
             <label className="btn btn-outline btn-sm" aria-busy={busy}>
               {busy ? <span className="spinner" aria-hidden="true" /> : <Icon name="upload" size={16} />}

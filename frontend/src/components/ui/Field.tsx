@@ -57,10 +57,10 @@ export function FieldShell({ label, hint, tip, error, className, children }: Fie
 
 type Shell = Omit<FieldShellProps, 'children'>;
 
-export function TextField({ label, hint, tip, error, className, ...input }: Shell & InputHTMLAttributes<HTMLInputElement>) {
+export function TextField({ label, hint, tip, error, className, ref, ...input }: Shell & InputHTMLAttributes<HTMLInputElement> & { ref?: React.Ref<HTMLInputElement> }) {
   return (
     <FieldShell label={label} hint={hint} tip={tip} error={error} className={className}>
-      {(a11y) => <input className="input" {...a11y} {...input} />}
+      {(a11y) => <input className="input" ref={ref} {...a11y} {...input} />}
     </FieldShell>
   );
 }

@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
-  ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min, ValidateIf, ValidateNested,
+  ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsObject, IsOptional, IsString, IsUrl, IsUUID, Length, Matches, Max, MaxLength, Min, ValidateIf, ValidateNested,
 } from 'class-validator';
 import { PageQueryDto } from '../../common/http/pagination';
 
@@ -35,6 +35,19 @@ export class ProductDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(170) seoDescription?: string;
   @ApiPropertyOptional({ type: [String] }) @IsOptional() @IsArray() @IsUUID('all', { each: true }) collectionIds?: string[];
   @ApiPropertyOptional({ type: [VariantDto] }) @IsOptional() @IsArray() @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => VariantDto) variants?: VariantDto[];
+  @ApiPropertyOptional({ type: [String], description: 'Direct https links to product images, added on create.' })
+  @IsOptional() @IsArray() @ArrayMaxSize(10) @IsUrl({ protocols: ['https'], require_protocol: true }, { each: true, message: 'Each image link must start with https://' }) @MaxLength(2000, { each: true }) imageUrls?: string[];
+}
+
+export class QuickEditDto {
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) price?: number;
+  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) @Max(1_000_000) stock?: number;
+  @ApiPropertyOptional({ enum: ['draft', 'active', 'archived'] }) @IsOptional() @IsIn(['draft', 'active', 'archived']) status?: string;
+}
+
+export class ImageUrlDto {
+  @ApiProperty() @IsUrl({ protocols: ['https'], require_protocol: true }, { message: 'The image link must start with https://' }) @MaxLength(2000) url: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(200) alt?: string;
 }
 
 export class UpdateProductDto extends PartialType(ProductDto) {}

@@ -340,7 +340,7 @@ describe('Multi-store platform (e2e)', () => {
     const kits = await as(http.get('/admin/setup/kits')).expect(200);
     expect(kits.body.kits.map((k: any) => k.id)).toContain('groceries');
     const applied = await as(http.post('/admin/setup/kits')).send({ kit: 'groceries' }).expect(201);
-    expect(applied.body).toMatchObject({ categories: 8, products: 6, homepage: true });
+    expect(applied.body).toMatchObject({ categories: 47, products: 6, homepage: true });
     expect(applied.body.shipping).toBeGreaterThanOrEqual(3);
     const again = await as(http.post('/admin/setup/kits')).send({ kit: 'groceries' }).expect(201);
     expect(again.body).toMatchObject({ categories: 0, products: 0, shipping: 0 });
@@ -369,5 +369,35 @@ describe('Multi-store platform (e2e)', () => {
     const removed = await as(http.delete('/admin/setup/samples')).expect(200);
     expect(removed.body.removed).toBe(6);
     expect((await as(http.get('/admin/setup/kits')).expect(200)).body.samples).toBe(0);
+  });
+
+  it('adds products with image links, edits price and stock quickly and applies the bakery kit', async () => {
+    const as = (req: any) => req.set(auth(ownerToken)).set('x-store-slug', 'ali-fashion');
+    const created = await as(http.post('/admin/products')).send({ title: 'Linked Image Tea', price: 500, status: 'active', imageUrls: ['https://cdn.example.com/tea.jpg', 'https://cdn.example.com/tea-2.webp'], variants: [{ sku: 'TEA-LINK-1', stock: 4 }] }).expect(201);
+    expect(created.body.images.map((i: any) => i.url)).toEqual(['https://cdn.example.com/tea.jpg', 'https://cdn.example.com/tea-2.webp']);
+    await as(http.post('/admin/products')).send({ title: 'Bad Link', price: 1, imageUrls: ['http://insecure.example.com/a.jpg'] }).expect(400);
+    const added = await as(http.post(`/admin/products/${created.body.id}/images/url`)).send({ url: 'https://cdn.example.com/tea-3.png' }).expect(201);
+    expect(added.body).toMatchObject({ url: 'https://cdn.example.com/tea-3.png', sort_order: 2, storage_path: null });
+    await as(http.delete(`/admin/products/${created.body.id}/images/${added.body.id}`)).expect(204);
+
+    const quick = await as(http.patch(`/admin/products/${created.body.id}/quick`)).send({ price: 650, stock: 12, status: 'draft' }).expect(200);
+    expect(quick.body).toMatchObject({ status: 'draft', stock: 12 });
+    expect(Number(quick.body.price)).toBe(650);
+    const movement = await db.one(`select delta, reason from inventory_movements m join product_variants v on v.id = m.variant_id where v.sku = 'TEA-LINK-1' order by m.created_at desc limit 1`);
+    expect(movement).toMatchObject({ delta: 8, reason: 'quick_edit' });
+    const multi = await db.one(`select p.id from products p join stores s on s.id = p.store_id where s.slug = 'ali-fashion' and (select count(*) from product_variants v where v.product_id = p.id) > 1 limit 1`);
+    const blocked = await as(http.patch(`/admin/products/${multi.id}/quick`)).send({ stock: 3 }).expect(400);
+    expect(blocked.body.message).toContain('several sizes');
+
+    const csv = 'handle,title,price,image_url\nlinked-csv,Linked CSV,300,https://cdn.example.com/a.jpg|https://cdn.example.com/b.jpg\n';
+    await as(http.post('/admin/products/import')).attach('file', Buffer.from(csv), { filename: 'p.csv', contentType: 'text/csv' }).expect(201);
+    const csvImages = await db.one(`select count(*)::int as n from product_images i join products p on p.id = i.product_id where p.slug = 'linked-csv'`);
+    expect(csvImages.n).toBe(2);
+
+    const bakery = await as(http.post('/admin/setup/kits')).send({ kit: 'bakery', products: true, shipping: false }).expect(201);
+    expect(bakery.body.categories).toBe(23);
+    expect(bakery.body.products).toBe(6);
+    const kits = await as(http.get('/admin/setup/kits')).expect(200);
+    expect(kits.body.kits.map((k: any) => k.id)).toEqual(expect.arrayContaining(['bakery', 'pharmacy', 'fresh', 'books', 'kids', 'sports', 'pets', 'jewellery']));
   });
 });

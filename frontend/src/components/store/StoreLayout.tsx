@@ -210,11 +210,22 @@ function StoreGate({ children }: { children: React.ReactNode }) {
   if (store && store.status !== 'active' && !isStaff) {
     return (
       <div className="store-gate">
-        <Seo title="Opening soon" noindex />
-        <Logo name={settings.store.name} src={settings.store.logoUrl} />
-        <h1 className="h2">{store.status === 'suspended' ? 'This store is closed for now' : 'Opening soon'}</h1>
-        <p className="muted">{store.status === 'suspended' ? `${store.name} is temporarily unavailable. Please check back later.` : `${store.name} is getting ready. Please check back soon.`}</p>
-        <Link to="/login" className="small">Store owner? Sign in</Link>
+        <Seo title={store.status === 'suspended' ? 'Closed for now' : 'Opening soon'} noindex />
+        <div className="store-gate-card">
+          <div className="store-gate-logo">
+            {settings.store.logoUrl ? <img src={settings.store.logoUrl} alt={settings.store.name} /> : <Logo name={settings.store.name} compact className="store-gate-mark" />}
+          </div>
+          {!settings.store.logoUrl && <p className="store-gate-name">{settings.store.name}</p>}
+          <span className="store-gate-pill">{store.status === 'suspended' ? 'Closed for now' : 'Coming soon'}</span>
+          <h1>{store.status === 'suspended' ? 'We will be back soon' : 'Something great is on the way'}</h1>
+          <p className="muted">{store.status === 'suspended' ? `${store.name} is taking a short break. Please check back later.` : `${store.name} is getting ready to open. Check back soon to start shopping.`}</p>
+          {settings.store.tagline && <p className="store-gate-tagline">“{settings.store.tagline}”</p>}
+          <div className="store-gate-contact">
+            {settings.store.supportEmail && <a href={`mailto:${settings.store.supportEmail}`} className="btn btn-outline btn-sm"><Icon name="mail" size={14} />{settings.store.supportEmail}</a>}
+            {settings.store.social?.whatsapp && <a href={`https://wa.me/${String(settings.store.social.whatsapp).replace(/\D/g, '')}`} target="_blank" rel="noreferrer" className="btn btn-outline btn-sm"><Icon name="message" size={14} />WhatsApp</a>}
+          </div>
+        </div>
+        <Link to={`/login?next=${encodeURIComponent('/')}`} className="store-gate-owner">Are you the owner? Sign in to see your store</Link>
       </div>
     );
   }
