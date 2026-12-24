@@ -14,7 +14,8 @@ interface AuthContextValue {
   isAdmin: boolean;
   isSuperAdmin: boolean;
   signIn: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string, fullName: string) => Promise<{ needsConfirmation: boolean }>;
+  signUp: (email: string, password: string, fullName: string, next?: string) => Promise<{ needsConfirmation: boolean; alreadyRegistered: boolean }>;
+  resendConfirmation: (email: string, next?: string) => Promise<void>;
   signOut: () => Promise<void>;
   sendPasswordReset: (email: string) => Promise<void>;
   updatePassword: (password: string) => Promise<void>;
@@ -83,16 +84,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await mergeCart();
   }, [mergeCart]);
 
-  const signUp = useCallback(async (email: string, password: string, fullName: string) => {
+  const redirectFor = (next?: string) => `${window.location.origin}${next && next.startsWith('/') && !next.startsWith('//') ? next : isPlatform ? '/stores' : '/account'}`;
+
+  const signUp = useCallback(async (email: string, password: string, fullName: string, next?: string) => {
     const { data, error } = await (await requireSupabase()).auth.signUp({
       email,
       password,
-      options: { data: { full_name: fullName }, emailRedirectTo: `${window.location.origin}${isPlatform ? '/stores' : '/account'}` },
+      options: { data: { full_name: fullName }, emailRedirectTo: redirectFor(next) },
     });
     if (error) throw new Error(error.message);
     if (data.session) await mergeCart();
-    return { needsConfirmation: !data.session };
+    const alreadyRegistered = Boolean(data.user && !data.session && (data.user.identities?.length ?? 0) === 0);
+    return { needsConfirmation: !data.session && !alreadyRegistered, alreadyRegistered };
   }, [mergeCart]);
+
+  const resendConfirmation = useCallback(async (email: string, next?: string) => {
+    const { error } = await (await requireSupabase()).auth.resend({ type: 'signup', email, options: { emailRedirectTo: redirectFor(next) } });
+    if (error) throw new Error(error.message);
+  }, []);
 
   const signOut = useCallback(async () => {
     await (await getSupabase())?.auth.signOut();
@@ -121,6 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isSuperAdmin: profile?.platform_role === 'super_admin',
       signIn,
       signUp,
+      resendConfirmation,
       signOut,
       sendPasswordReset,
       updatePassword,

@@ -65,7 +65,8 @@ function useSubmit<T>(action: () => Promise<T>) {
 }
 
 export function Login() {
-  const { signIn, session } = useAuth();
+  const { signIn, session, resendConfirmation } = useAuth();
+  const [resent, setResent] = useState<string | null>(null);
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
@@ -79,7 +80,14 @@ export function Login() {
   return (
     <AuthShell title="Welcome back" subtitle={<>New here? <Link to={`/register?next=${encodeURIComponent(next)}`}>Create an account</Link></>}>
       <form className="stack" onSubmit={submit}>
-        {error && <Alert kind="danger">{error}</Alert>}
+        {error && (
+          <Alert kind="danger">
+            {/not confirmed/i.test(error) ? (
+              <>Please confirm your email first using the link we sent you. <button type="button" className="link-btn" onClick={() => resendConfirmation(email.trim(), next).then(() => setResent('Confirmation link sent again. Check your inbox and spam folder.')).catch((e: Error) => setResent(e.message))}>Send the link again</button></>
+            ) : error}
+          </Alert>
+        )}
+        {resent && <Alert kind="info">{resent}</Alert>}
         <TextField label="Email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
         <TextField label="Password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         <div className="spread small">
@@ -94,27 +102,50 @@ export function Login() {
 }
 
 export function Register() {
-  const { signUp, session } = useAuth();
+  const { signUp, resendConfirmation, session } = useAuth();
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const [form, setForm] = useState({ name: '', email: '', password: '', terms: false });
   const [sent, setSent] = useState(false);
+  const [exists, setExists] = useState(false);
+  const [resent, setResent] = useState<string | null>(null);
   const next = safeNext(params.get('next'));
   const { error, loading, submit } = useSubmit(async () => {
     if (form.password.length < 8) throw new Error('Use at least 8 characters for your password.');
     if (!form.terms) throw new Error('Please accept the terms to create an account.');
-    const { needsConfirmation } = await signUp(form.email.trim(), form.password, form.name.trim());
-    if (needsConfirmation) setSent(true);
+    setExists(false);
+    const { needsConfirmation, alreadyRegistered } = await signUp(form.email.trim(), form.password, form.name.trim(), next);
+    if (alreadyRegistered) setExists(true);
+    else if (needsConfirmation) setSent(true);
     else navigate(next, { replace: true });
   });
+  const resend = async () => {
+    setResent(null);
+    try {
+      await resendConfirmation(form.email.trim(), next);
+      setResent('We sent the link again. It can take a minute to arrive; check your spam folder too.');
+    } catch (e) {
+      setResent((e as Error).message);
+    }
+  };
   if (session && !sent) return <Navigate to={next} replace />;
   return (
     <AuthShell title="Create your account" subtitle={<>Already have one? <Link to={`/login?next=${encodeURIComponent(next)}`}>Sign in</Link></>}>
       {sent ? (
-        <Alert kind="success">Check {form.email} for a link to verify your email address. Once verified you can sign in.</Alert>
+        <div className="stack">
+          <Alert kind="success">Check {form.email} for a link to verify your email address. Once verified you can sign in.</Alert>
+          <p className="small muted">No email after a few minutes? Check your spam folder, or <button type="button" className="link-btn" onClick={resend}>send the link again</button>.</p>
+          {resent && <Alert kind="info">{resent}</Alert>}
+        </div>
       ) : (
         <form className="stack" onSubmit={submit}>
           {error && <Alert kind="danger">{error}</Alert>}
+          {exists && (
+            <Alert kind="warning">
+              An account with {form.email} already exists. <Link to={`/login?next=${encodeURIComponent(next)}`}>Sign in</Link> instead, or <Link to="/forgot-password">reset your password</Link>. If you never confirmed it, <button type="button" className="link-btn" onClick={resend}>resend the confirmation link</button>.
+            </Alert>
+          )}
+          {exists && resent && <Alert kind="info">{resent}</Alert>}
           <TextField label="Full name" autoComplete="name" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           <TextField label="Email" type="email" autoComplete="email" required value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
           <TextField label="Password" type="password" autoComplete="new-password" required minLength={8} hint="At least 8 characters." value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
