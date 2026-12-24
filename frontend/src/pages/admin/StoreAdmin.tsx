@@ -3,15 +3,15 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/Button';
 import { DataTable } from '@/components/ui/DataTable';
-import { Pagination } from '@/components/ui/Display';
-import { Checkbox, TextArea, TextField } from '@/components/ui/Field';
-import { Alert, EmptyState, PageLoader, StatusBadge } from '@/components/ui/Feedback';
+import { TextArea, TextField } from '@/components/ui/Field';
+import { Alert, EmptyState, PageLoader } from '@/components/ui/Feedback';
 import { FieldDef, FormFields, FormValues } from '@/components/ui/FormFields';
 import { Icon } from '@/components/ui/Icon';
 import { Modal } from '@/components/ui/Overlay';
 import { api } from '@/lib/api';
 import { dateTime, humanize } from '@/lib/format';
 import { useAuth } from '@/providers/AuthProvider';
+import { EmailDeliveryBanner, EmailLog, TemplateStudio } from '@/pages/shared/EmailCenter';
 import { AdminPageHead, SearchInput, useAdminList, useAdminMutation, useListParams } from './shared';
 
 type Row = Record<string, unknown>;
@@ -199,80 +199,19 @@ export function Settings() {
   );
 }
 
-interface Template {
-  key: string;
-  name: string;
-  subject: string;
-  html: string;
-  is_active: boolean;
-  updated_at: string;
-}
-
 export function EmailTemplates() {
-  const { isAdmin, profile } = useAuth();
   const [tab, setTab] = useState<'templates' | 'outbox'>('templates');
-  const templates = useQuery({ queryKey: ['admin', 'templates'], queryFn: () => api<Template[]>('/admin/email-templates') });
-  const outbox = useQuery({ queryKey: ['admin', 'outbox'], queryFn: () => api<any[]>('/admin/email-outbox', { query: { pageSize: 100 } }), enabled: tab === 'outbox', refetchInterval: tab === 'outbox' ? 15000 : false });
-  const [editing, setEditing] = useState<Template | null>(null);
-  const [preview, setPreview] = useState<{ subject: string; html: string } | null>(null);
-  const [testTo, setTestTo] = useState('');
-  const save = useAdminMutation<Template>((t) => ({ path: `/admin/email-templates/${t.key}`, method: 'PUT', body: { subject: t.subject, html: t.html, isActive: t.is_active } }), { success: 'Template saved', invalidate: ['templates'], onSuccess: () => setEditing(null) });
-  const test = useAdminMutation<string, { delivery: string }>((key) => ({ path: `/admin/email-templates/${key}/test`, method: 'POST', body: { to: testTo || profile?.email } }), { success: (r) => (r.delivery === 'brevo' ? 'Test email sent' : 'Brevo is not configured; the email was logged instead') });
-  const openPreview = async (key: string) => setPreview(await api(`/admin/email-templates/${key}/preview`));
   return (
     <>
-      <AdminPageHead title="Email" description="Transactional emails sent through Brevo. Placeholders like {{orderNumber}} are filled in automatically; {{{itemsTable}}} inserts pre-rendered HTML." />
+      <AdminPageHead title="Emails" description="Your customers get an email when they order, when you confirm or ship it, and when you refund. You get an email for every new order. Your logo, colours and store name are added automatically." />
+      <EmailDeliveryBanner />
       <div className="tabs" role="tablist">
-        <button role="tab" className="tab" aria-selected={tab === 'templates'} onClick={() => setTab('templates')}>Templates</button>
-        <button role="tab" className="tab" aria-selected={tab === 'outbox'} onClick={() => setTab('outbox')}>Delivery log</button>
+        <button role="tab" className="tab" aria-selected={tab === 'templates'} onClick={() => setTab('templates')}>Emails we send</button>
+        <button role="tab" className="tab" aria-selected={tab === 'outbox'} onClick={() => setTab('outbox')}>Sent emails</button>
       </div>
-      {tab === 'templates' ? (
-        <DataTable
-          rows={templates.data}
-          loading={templates.isPending}
-          rowKey={(t) => t.key}
-          onRowClick={(t) => setEditing(t)}
-          columns={[
-            { key: 'name', header: 'Template', primary: true, render: (t) => <span><strong>{t.name}</strong><br /><span className="mono tiny muted">{t.key}</span></span> },
-            { key: 'subject', header: 'Subject', render: (t) => <span className="small">{t.subject}</span> },
-            { key: 'is_active', header: 'Status', render: (t) => <StatusBadge status={t.is_active ? 'active' : 'draft'} /> },
-            { key: 'actions', header: '', align: 'right', render: (t) => <Button size="sm" variant="ghost" icon="eye" onClick={() => openPreview(t.key)}>Preview</Button> },
-          ]}
-        />
-      ) : (
-        <DataTable
-          rows={outbox.data}
-          loading={outbox.isPending}
-          rowKey={(r) => r.id}
-          columns={[
-            { key: 'created_at', header: 'Queued', render: (r) => <span className="small">{dateTime(r.created_at)}</span> },
-            { key: 'to_email', header: 'Recipient', primary: true },
-            { key: 'template_key', header: 'Template', render: (r) => <span className="mono small">{r.template_key}</span> },
-            { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} /> },
-            { key: 'attempts', header: 'Attempts', align: 'right' },
-            { key: 'last_error', header: 'Last error', render: (r) => <span className="tiny muted">{r.last_error ?? '—'}</span> },
-          ]}
-          empty={<EmptyState icon="mail" title="No emails yet" />}
-        />
-      )}
-      <Modal open={Boolean(editing)} onClose={() => setEditing(null)} title={editing?.name ?? ''} width={860} footer={isAdmin && editing && <><Button variant="outline" onClick={() => openPreview(editing.key)} icon="eye">Preview saved</Button><Button onClick={() => save.mutate(editing)} loading={save.isPending}>Save template</Button></>}>
-        {editing && (
-          <div className="stack">
-            <TextField label="Subject" value={editing.subject} onChange={(e) => setEditing({ ...editing, subject: e.target.value })} disabled={!isAdmin} />
-            <TextArea label="HTML body" className="code" rows={14} value={editing.html} onChange={(e) => setEditing({ ...editing, html: e.target.value })} disabled={!isAdmin} spellCheck={false} style={{ fontFamily: 'var(--font-mono)', fontSize: 13 }} />
-            <Checkbox label="Active" checked={editing.is_active} onChange={(e) => setEditing({ ...editing, is_active: e.target.checked })} disabled={!isAdmin} />
-            {isAdmin && (
-              <div className="cluster" style={{ alignItems: 'end' }}>
-                <TextField label="Send a test to" type="email" placeholder={profile?.email} value={testTo} onChange={(e) => setTestTo(e.target.value)} />
-                <Button variant="outline" icon="mail" onClick={() => test.mutate(editing.key)} loading={test.isPending}>Send test</Button>
-              </div>
-            )}
-          </div>
-        )}
-      </Modal>
-      <Modal open={Boolean(preview)} onClose={() => setPreview(null)} title={preview?.subject ?? 'Preview'} width={760}>
-        {preview && <iframe className="preview-frame" title="Email preview" sandbox="" srcDoc={preview.html} />}
-      </Modal>
+      <div className="tab-panel" key={tab}>
+        {tab === 'templates' ? <TemplateStudio base="/admin/email-templates" editable={false} /> : <EmailLog endpoint="/admin/email-outbox" retryBase="/admin/email-outbox" />}
+      </div>
     </>
   );
 }
@@ -286,6 +225,8 @@ export function AuditLog() {
       <AdminPageHead title="Audit log" description="Every administrative change with who made it and from where." />
       <div className="admin-toolbar"><SearchInput value={list.get('q')} onChange={(q) => list.set({ q })} placeholder="Filter by entity, action or email" /></div>
       <DataTable
+        pageInfo={data}
+        list={list}
         rows={data?.items}
         loading={isPending}
         rowKey={(r) => String(r.id)}
@@ -298,7 +239,6 @@ export function AuditLog() {
           { key: 'ip', header: 'IP', render: (r) => <span className="mono tiny">{r.ip ?? '—'}</span> },
         ]}
       />
-      {data && <Pagination page={data.page} pageCount={data.pageCount} onPage={(p) => list.set({ page: String(p) })} />}
       <Modal open={Boolean(open)} onClose={() => setOpen(null)} title="Audit entry" width={640}>
         <pre className="mono small" style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', background: 'var(--paper-2)', padding: 16, borderRadius: 10 }}>{JSON.stringify(open, null, 2)}</pre>
       </Modal>

@@ -93,7 +93,7 @@ const STATUS_TONES: Record<string, string> = {
   processing: 'info', packed: 'info', open: 'warning', pending: 'warning', unpaid: 'warning', draft: 'warning', queued: 'warning',
   partially_refunded: 'warning', unfulfilled: 'warning', cancelled: 'danger', failed: 'danger', rejected: 'danger', suspended: 'danger',
   refunded: 'danger', archived: '', closed: '', returned: 'danger', sending: 'info', submitted: 'warning', pending_payment: 'warning',
-  pending_review: 'info', verified: 'info', none: '', user: '', super_admin: 'info',
+  pending_review: 'info', verified: 'info', logged: 'warning', stopped: 'danger', none: '', user: '', super_admin: 'info',
 };
 
 export function StatusBadge({ status, label }: { status: string | null | undefined; label?: string }) {

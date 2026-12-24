@@ -1,27 +1,29 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Link, Navigate, NavLink, Outlet, Route, Routes, useNavigate, useParams } from 'react-router';
+import { Link, Navigate, NavLink, Route, Routes, useNavigate, useParams } from 'react-router';
 import { Seo } from '@/components/Seo';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { DataTable } from '@/components/ui/DataTable';
-import { Logo, Pagination } from '@/components/ui/Display';
-import { Checkbox, SelectField, TextArea, TextField } from '@/components/ui/Field';
+import { Logo } from '@/components/ui/Display';
+import { SelectField, TextArea, TextField } from '@/components/ui/Field';
 import { Alert, EmptyState, PageLoader, StatusBadge, useToast } from '@/components/ui/Feedback';
 import { FormFields } from '@/components/ui/FormFields';
 import { Icon, IconName } from '@/components/ui/Icon';
 import { ConfirmDialog, Modal } from '@/components/ui/Overlay';
 import { api } from '@/lib/api';
 import { date, dateTime, money, number } from '@/lib/format';
-import { activeStore, PLATFORM_NAME } from '@/lib/tenant';
-import { PaymentMethod } from '@/lib/types';
+import { activeStore } from '@/lib/tenant';
+import { Page, PaymentMethod } from '@/lib/types';
 import { useAuth } from '@/providers/AuthProvider';
 import { useTheme } from '@/providers/ThemeProvider';
 import { ResourceConfig, ResourcePage } from '@/pages/admin/ResourcePage';
 import { AdminPageHead, FilterSelect, SearchInput, statusOptions, useAdminList, useListParams } from '@/pages/admin/shared';
 import { usePlatformBrand } from '@/providers/PlatformBrand';
 import { WebsiteSettingsPage } from '@/pages/platform/WebsiteSettings';
+import { DeliveryStatusPanel, EmailLog, EmailStatus, TemplateStudio } from '@/pages/shared/EmailCenter';
 import '@/styles/admin.css';
 import '@/styles/platform.css';
+import { AnimatedOutlet } from '@/components/Motion';
 
 const NAV: { to: string; label: string; icon: IconName; end?: boolean }[] = [
   { to: '/platform', label: 'Overview', icon: 'home', end: true },
@@ -31,7 +33,7 @@ const NAV: { to: string; label: string; icon: IconName; end?: boolean }[] = [
   { to: '/platform/plans', label: 'Plans', icon: 'layers' },
   { to: '/platform/website', label: 'Website and colours', icon: 'sparkle' },
   { to: '/platform/payment-methods', label: 'Payment accounts', icon: 'settings' },
-  { to: '/platform/emails', label: 'Email templates', icon: 'mail' },
+  { to: '/platform/emails', label: 'Emails', icon: 'mail' },
 ];
 
 const STORE_STATUSES = ['pending_payment', 'pending_review', 'active', 'suspended', 'cancelled'];
@@ -39,11 +41,18 @@ const STORE_STATUSES = ['pending_payment', 'pending_review', 'active', 'suspende
 function useView() {
   const queryClient = useQueryClient();
   const toast = useToast();
-  return (mutation: () => Promise<unknown>, message: string, keys: string[][] = [['platform']]) =>
-    mutation().then(() => {
-      keys.forEach((k) => queryClient.invalidateQueries({ queryKey: k }));
-      toast(message);
-    }).catch((e: Error) => toast(e.message, 'error'));
+  return (mutation: () => Promise<unknown>, message: string, keys: string[][] = [['platform'], ['admin'], ['owned-stores'], ['email-log']]) =>
+    mutation().then(
+      () => {
+        keys.forEach((k) => queryClient.invalidateQueries({ queryKey: k }));
+        toast(message);
+        return true;
+      },
+      (e: Error) => {
+        toast(e.message, 'error');
+        return false;
+      },
+    );
 }
 
 function SuperLayout() {
@@ -79,7 +88,7 @@ function SuperLayout() {
         </nav>
         <div style={{ marginTop: 'auto' }} className="admin-nav">
           <Link to="/stores"><Icon name="grid" size={18} />My stores</Link>
-          <Link to="/"><Icon name="external" size={18} />{PLATFORM_NAME} website</Link>
+          <Link to="/"><Icon name="external" size={18} />{brand.name} website</Link>
           <button className="link-btn cluster" style={{ padding: '9px 12px', textDecoration: 'none', fontWeight: 600, fontSize: 'var(--step--1)' }} onClick={signOut}><Icon name="logout" size={18} />Sign out</button>
         </div>
       </aside>
@@ -91,7 +100,7 @@ function SuperLayout() {
           </div>
           <button className="icon-btn" onClick={toggle} aria-label="Toggle theme"><Icon name={resolved === 'dark' ? 'sun' : 'moon'} /></button>
         </div>
-        <main className="admin-content" id="main"><Outlet /></main>
+        <main className="admin-content" id="main"><AnimatedOutlet /></main>
       </div>
     </div>
   );
@@ -111,6 +120,31 @@ interface Overview {
   expiring_soon: number;
 }
 
+function AttentionPanel({ data }: { data: Overview }) {
+  const email = useQuery({ queryKey: ['email-status'], queryFn: () => api<EmailStatus>('/platform/admin/email/status') });
+  const methods = useQuery({ queryKey: ['platform', 'payment-methods'], queryFn: () => api<{ methods: PaymentMethod[] }>('/platform/admin/settings/payment_methods') });
+  const items = [
+    { show: Boolean(methods.data) && !(methods.data?.methods ?? []).some((m) => m.accountNumber || m.qrUrl || m.iban), tone: 'danger', icon: 'card' as IconName, title: 'Add the accounts owners pay into', body: 'Add your bank, Easypaisa or JazzCash number (or a QR code). Owners cannot pay for a plan until you do.', to: '/platform/payment-methods', action: 'Add accounts' },
+    { show: Boolean(email.data?.problems.length), tone: 'warning', icon: 'mail' as IconName, title: 'Emails are not being delivered', body: email.data?.problems[0] ?? '', to: '/platform/emails', action: 'Fix email' },
+    { show: data.payments_to_review > 0, tone: 'warning', icon: 'clipboard' as IconName, title: `${data.payments_to_review} payment receipt${data.payments_to_review === 1 ? '' : 's'} to check`, body: 'Match each receipt with your account statement, then approve to open the store.', to: '/platform/payments?status=submitted', action: 'Review now' },
+    { show: data.expiring_soon > 0, tone: 'info', icon: 'bell' as IconName, title: `${data.expiring_soon} store${data.expiring_soon === 1 ? '' : 's'} expiring this week`, body: 'Owners get a reminder email automatically. You can extend a store from its page.', to: '/platform/stores?sort=period&direction=asc&status=active', action: 'View stores' },
+  ].filter((i) => i.show);
+  if (!items.length) {
+    return <div className="attention attention-ok"><Icon name="check" size={18} /> All clear. Nothing needs your attention right now.</div>;
+  }
+  return (
+    <div className="attention-list">
+      {items.map((i, index) => (
+        <div key={i.title} className="attention" data-tone={i.tone} style={{ '--i': index } as React.CSSProperties}>
+          <span className="attention-icon"><Icon name={i.icon} size={18} /></span>
+          <div className="attention-text"><strong>{i.title}</strong><span className="small muted">{i.body}</span></div>
+          <Link to={i.to} className="btn btn-sm">{i.action}<Icon name="arrowRight" size={14} /></Link>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function OverviewPage() {
   const { data } = useQuery({ queryKey: ['platform', 'overview'], queryFn: () => api<Overview>('/platform/admin/overview') });
   const recent = useAdminList<any>('/platform/admin/stores', { sort: 'created' }, 6);
@@ -128,6 +162,7 @@ function OverviewPage() {
   return (
     <>
       <AdminPageHead title="Platform overview" description="Every store, owner and subscription payment on the platform." />
+      <AttentionPanel data={data} />
       <div className="stat-grid">
         {tiles.map((t) => {
           const body = <><span className="stat-label">{t.label}</span><span className="stat-value">{t.value}</span></>;
@@ -140,20 +175,23 @@ function OverviewPage() {
   );
 }
 
-function StoreTable({ rows, loading }: { rows?: any[]; loading?: boolean }) {
+function StoreTable({ rows, loading, pageInfo, list }: { rows?: any[]; loading?: boolean; pageInfo?: Page<any>; list?: ReturnType<typeof useListParams> }) {
   const navigate = useNavigate();
   return (
     <DataTable
+      id="platform-stores"
+      pageInfo={pageInfo}
+      list={list}
       rows={rows}
       loading={loading}
       rowKey={(r) => r.id}
       onRowClick={(r) => navigate(`/platform/stores/${r.id}`)}
       columns={[
-        { key: 'name', header: 'Store', primary: true, render: (r) => <span><strong>{r.name}</strong><br /><span className="tiny muted">{r.custom_domain ?? r.slug}</span></span> },
+        { key: 'name', header: 'Store', primary: true, sortKey: 'name', render: (r) => <span><strong>{r.name}</strong><br /><span className="tiny muted">{r.custom_domain ?? r.slug}</span></span> },
         { key: 'owner_email', header: 'Owner', render: (r) => <span className="small">{r.owner_email ?? '—'}</span> },
         { key: 'plan_name', header: 'Plan', render: (r) => r.plan_name ?? '—' },
         { key: 'status', header: 'Status', render: (r) => <span className="cluster" style={{ '--cluster-gap': '6px' } as React.CSSProperties}><StatusBadge status={r.status} />{r.pending_payments > 0 && <span className="badge badge-warning">receipt</span>}</span> },
-        { key: 'current_period_end', header: 'Paid until', render: (r) => <span className="small nowrap">{r.current_period_end ? date(r.current_period_end) : '—'}</span> },
+        { key: 'current_period_end', header: 'Paid until', sortKey: 'period', render: (r) => <span className="small nowrap">{r.current_period_end ? date(r.current_period_end) : '—'}</span> },
         { key: 'counts', header: 'Products / orders', align: 'right', render: (r) => <span className="small">{r.product_count} / {r.order_count}</span> },
       ]}
       empty={<EmptyState icon="bag" title="No stores found" />}
@@ -173,21 +211,22 @@ function PaymentsPage() {
         <FilterSelect label="Status" value={list.get('status')} options={statusOptions(['submitted', 'approved', 'rejected'])} onChange={(status) => list.set({ status })} />
       </div>
       <DataTable
+        pageInfo={data}
+        list={list}
         rows={data?.items}
         loading={isPending}
         rowKey={(r) => r.id}
         onRowClick={(r) => setOpen(r)}
         columns={[
-          { key: 'created_at', header: 'Submitted', render: (r) => <span className="small nowrap">{dateTime(r.created_at)}</span> },
-          { key: 'store_name', header: 'Store', primary: true, render: (r) => <span><strong>{r.store_name}</strong><br /><span className="tiny muted">{r.submitted_by_email}</span></span> },
-          { key: 'amount', header: 'Amount', align: 'right', render: (r) => <span><strong>{money(r.amount, r.currency)}</strong>{Number(r.amount) !== Number(r.plan_price) && <><br /><span className="tiny" style={{ color: 'var(--danger)' }}>plan {money(r.plan_price, r.currency)}</span></>}</span> },
+          { key: 'created_at', header: 'Submitted', sortKey: 'created', render: (r) => <span className="small nowrap">{dateTime(r.created_at)}</span> },
+          { key: 'store_name', header: 'Store', primary: true, sortKey: 'store', render: (r) => <span><strong>{r.store_name}</strong><br /><span className="tiny muted">{r.submitted_by_email}</span></span> },
+          { key: 'amount', header: 'Amount', align: 'right', sortKey: 'amount', render: (r) => <span><strong>{money(r.amount, r.currency)}</strong>{Number(r.amount) !== Number(r.plan_price) && <><br /><span className="tiny" style={{ color: 'var(--danger)' }}>plan {money(r.plan_price, r.currency)}</span></>}</span> },
           { key: 'method', header: 'Method', render: (r) => <span className="small">{r.method}<br /><span className="mono tiny muted">{r.reference ?? 'no reference'}</span></span> },
-          { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} /> },
+          { key: 'status', header: 'Status', sortKey: 'status', render: (r) => <StatusBadge status={r.status} /> },
           { key: 'open', header: '', align: 'right', render: () => <Icon name="chevronRight" size={18} /> },
         ]}
         empty={<EmptyState icon="card" title="Nothing to review" >New receipts appear here as soon as store owners upload them.</EmptyState>}
       />
-      {data && <Pagination page={data.page} pageCount={data.pageCount} onPage={(p) => list.set({ page: String(p) })} />}
       <PaymentReview payment={open} onClose={() => setOpen(null)} />
     </>
   );
@@ -269,8 +308,7 @@ function StoresPage() {
         <SearchInput value={list.get('q')} onChange={(q) => list.set({ q })} placeholder="Name, address, domain or owner email" />
         <FilterSelect label="Status" value={list.get('status')} options={statusOptions(STORE_STATUSES)} onChange={(status) => list.set({ status })} />
       </div>
-      <StoreTable rows={data?.items} loading={isPending} />
-      {data && <Pagination page={data.page} pageCount={data.pageCount} onPage={(p) => list.set({ page: String(p) })} />}
+      <StoreTable rows={data?.items} loading={isPending} pageInfo={data} list={list} />
     </>
   );
 }
@@ -280,6 +318,7 @@ function StoreDetailPage() {
   const navigate = useNavigate();
   const run = useView();
   const queryClient = useQueryClient();
+  const toast = useToast();
   const { data, isPending } = useQuery({ queryKey: ['platform', 'store', id], queryFn: () => api<any>(`/platform/admin/stores/${id}`) });
   const plans = useQuery({ queryKey: ['platform', 'plans-options'], queryFn: () => api<{ items: any[] }>('/platform/plans', { query: { pageSize: 100 } }) });
   const [reason, setReason] = useState('');
@@ -377,10 +416,19 @@ function StoreDetailPage() {
         title={`Delete ${data.name}?`}
         message="This permanently deletes the store with all its products, orders and customers. This cannot be undone."
         confirmLabel="Delete store"
-        onConfirm={() => run(() => api(`/platform/admin/stores/${id}`, { method: 'DELETE' }), 'Store deleted').then(() => {
-          queryClient.removeQueries({ queryKey: ['platform', 'store', id] });
-          navigate('/platform/stores');
-        })}
+        onConfirm={() =>
+          api(`/platform/admin/stores/${id}`, { method: 'DELETE' }).then(
+            () => {
+              setDeleting(false);
+              navigate('/platform/stores');
+              queryClient.removeQueries({ queryKey: ['platform', 'store', id] });
+              queryClient.invalidateQueries({ queryKey: ['admin'] });
+              queryClient.invalidateQueries({ queryKey: ['platform'], predicate: (q) => q.queryKey[1] !== 'store' });
+              toast('Store deleted');
+            },
+            (e: Error) => toast(e.message, 'error'),
+          )
+        }
       />
     </>
   );
@@ -395,13 +443,15 @@ function UsersPage() {
       <AdminPageHead title="Users" description="Everyone with an account on the platform. Give a trusted teammate super admin access to help verify payments." />
       <div className="admin-toolbar"><SearchInput value={list.get('q')} onChange={(q) => list.set({ q })} placeholder="Email or name" /></div>
       <DataTable
+        pageInfo={data}
+        list={list}
         rows={data?.items}
         loading={isPending}
         rowKey={(r) => r.id}
         columns={[
-          { key: 'email', header: 'User', primary: true, render: (r) => <span><strong>{r.email}</strong><br /><span className="tiny muted">{r.full_name ?? ''}</span></span> },
-          { key: 'stores_owned', header: 'Stores owned', align: 'right' },
-          { key: 'created_at', header: 'Joined', render: (r) => <span className="small">{date(r.created_at)}</span> },
+          { key: 'email', header: 'User', primary: true, sortKey: 'email', render: (r) => <span><strong>{r.email}</strong><br /><span className="tiny muted">{r.full_name ?? ''}</span></span> },
+          { key: 'stores_owned', header: 'Stores owned', align: 'right', sortKey: 'stores' },
+          { key: 'created_at', header: 'Joined', sortKey: 'created', render: (r) => <span className="small">{date(r.created_at)}</span> },
           { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} /> },
           { key: 'platform_role', header: 'Access', render: (r) => <StatusBadge status={r.platform_role} /> },
           {
@@ -414,7 +464,6 @@ function UsersPage() {
           },
         ]}
       />
-      {data && <Pagination page={data.page} pageCount={data.pageCount} onPage={(p) => list.set({ page: String(p) })} />}
     </>
   );
 }
@@ -426,8 +475,8 @@ const planConfig: ResourceConfig = {
   base: 'platform',
   description: 'What store owners can buy. Price changes apply to the next payment.',
   columns: [
-    { key: 'name', header: 'Plan', primary: true, render: (r) => <strong>{r.name}</strong> },
-    { key: 'price', header: 'Price', align: 'right', render: (r) => money(r.price, r.currency) },
+    { key: 'name', header: 'Plan', primary: true, sortKey: 'name', render: (r) => <strong>{r.name}</strong> },
+    { key: 'price', header: 'Price', align: 'right', sortKey: 'price', render: (r) => money(r.price, r.currency) },
     { key: 'duration_days', header: 'Days', align: 'right' },
     { key: 'max_products', header: 'Products', align: 'right', render: (r) => r.max_products ?? 'Unlimited' },
     { key: 'custom_domain', header: 'Domain', render: (r) => (r.custom_domain ? 'Yes' : 'No') },
@@ -507,47 +556,20 @@ function PaymentMethodsPage() {
 }
 
 function EmailsPage() {
-  const queryClient = useQueryClient();
-  const toast = useToast();
-  const { data, isPending } = useQuery({ queryKey: ['platform', 'emails'], queryFn: () => api<any[]>('/platform/email-templates') });
-  const [editing, setEditing] = useState<any>(null);
-  const [preview, setPreview] = useState<{ subject: string; html: string } | null>(null);
-  const save = useMutation({
-    mutationFn: () => api(`/platform/email-templates/${editing.key}`, { method: 'PUT', body: { subject: editing.subject, html: editing.html, isActive: editing.is_active } }),
-    onSuccess: () => {
-      toast('Template saved');
-      setEditing(null);
-      queryClient.invalidateQueries({ queryKey: ['platform', 'emails'] });
-    },
-    onError: (e: Error) => toast(e.message, 'error'),
-  });
+  const [tab, setTab] = useState<'delivery' | 'log' | 'templates'>('delivery');
   return (
     <>
-      <AdminPageHead title="Email templates" description="Templates are shared by every store; each store's name and logo are filled in automatically. Platform emails go to store owners." />
-      <DataTable
-        rows={data}
-        loading={isPending}
-        rowKey={(t) => t.key}
-        onRowClick={(t) => setEditing(t)}
-        columns={[
-          { key: 'name', header: 'Template', primary: true, render: (t) => <span><strong>{t.name}</strong><br /><span className="mono tiny muted">{t.key}</span></span> },
-          { key: 'subject', header: 'Subject', render: (t) => <span className="small">{t.subject}</span> },
-          { key: 'is_active', header: 'Status', render: (t) => <StatusBadge status={t.is_active ? 'active' : 'draft'} /> },
-          { key: 'preview', header: '', align: 'right', render: (t) => <Button size="sm" variant="ghost" icon="eye" onClick={async (e) => { e.stopPropagation(); setPreview(await api(`/platform/email-templates/${t.key}/preview`)); }}>Preview</Button> },
-        ]}
-      />
-      <Modal open={Boolean(editing)} onClose={() => setEditing(null)} title={editing?.name ?? ''} width={860} footer={<Button onClick={() => save.mutate()} loading={save.isPending}>Save template</Button>}>
-        {editing && (
-          <div className="stack">
-            <TextField label="Subject" value={editing.subject} onChange={(e) => setEditing({ ...editing, subject: e.target.value })} />
-            <TextArea label="HTML body" rows={14} value={editing.html} onChange={(e) => setEditing({ ...editing, html: e.target.value })} spellCheck={false} style={{ fontFamily: 'var(--font-mono)', fontSize: 13 }} />
-            <Checkbox label="Active" checked={editing.is_active} onChange={(e) => setEditing({ ...editing, is_active: e.target.checked })} />
-          </div>
-        )}
-      </Modal>
-      <Modal open={Boolean(preview)} onClose={() => setPreview(null)} title={preview?.subject ?? 'Preview'} width={760}>
-        {preview && <iframe className="preview-frame" title="Email preview" sandbox="" srcDoc={preview.html} />}
-      </Modal>
+      <AdminPageHead title="Emails" description="Every order, payment, shipment and store event sends an email automatically. Check delivery here and design the emails all stores use." />
+      <div className="tabs" role="tablist">
+        <button role="tab" className="tab" aria-selected={tab === 'delivery'} onClick={() => setTab('delivery')}>Delivery status</button>
+        <button role="tab" className="tab" aria-selected={tab === 'log'} onClick={() => setTab('log')}>Sent emails</button>
+        <button role="tab" className="tab" aria-selected={tab === 'templates'} onClick={() => setTab('templates')}>Design templates</button>
+      </div>
+      <div className="tab-panel" key={tab}>
+        {tab === 'delivery' && <DeliveryStatusPanel />}
+        {tab === 'log' && <EmailLog endpoint="/platform/admin/email/outbox" retryBase="/platform/admin/email/outbox" showStore />}
+        {tab === 'templates' && <TemplateStudio base="/platform/email-templates" editable />}
+      </div>
     </>
   );
 }

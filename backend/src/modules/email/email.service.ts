@@ -1,10 +1,11 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { DatabaseService, Tx } from '../../common/database/database.service';
+import { orderBy, pageWindow, toPage } from '../../common/http/pagination';
 import { renderTemplate } from '../../common/utils/text';
 import { AppConfig } from '../../config/app-config';
 import { PlatformSettingsService, SettingsService } from '../content/settings.service';
 import { BrevoClient, EmailDeliveryError } from './brevo.client';
-import { emailLayout } from './email-layout';
+import { EmailBrand, emailLayout } from './email-layout';
 
 const MAX_ATTEMPTS = 5;
 const BATCH_SIZE = 20;
@@ -13,7 +14,8 @@ const POLL_MS = 15_000;
 export type TemplateKey =
   | 'welcome' | 'order_confirmation' | 'payment_confirmation' | 'payment_failed' | 'order_status' | 'order_shipped'
   | 'refund_issued' | 'support_received' | 'support_reply' | 'admin_new_order' | 'admin_support' | 'low_stock'
-  | 'platform_payment_submitted' | 'platform_payment_approved' | 'platform_payment_rejected' | 'platform_store_suspended' | 'platform_store_expiring';
+  | 'platform_payment_submitted' | 'platform_payment_approved' | 'platform_payment_rejected' | 'platform_store_suspended' | 'platform_store_expiring'
+  | 'platform_store_created' | 'platform_new_store' | 'platform_domain_active';
 
 interface OutboxRow {
   id: string;
@@ -39,21 +41,38 @@ export class EmailService implements OnModuleInit, OnModuleDestroy {
     private readonly config: AppConfig,
   ) {}
 
+  private kickTimer?: NodeJS.Timeout;
+
   onModuleInit() {
-    if (this.config.env.EMAIL_WORKER_ENABLED && this.config.env.NODE_ENV !== 'test') {
-      this.timer = setInterval(() => void this.processOutbox(), POLL_MS);
-      this.timer.unref();
+    if (this.config.env.NODE_ENV === 'test') return;
+    if (!this.config.env.EMAIL_WORKER_ENABLED) {
+      this.logger.warn('EMAIL_WORKER_ENABLED is false: emails are queued but not sent. Set EMAIL_WORKER_ENABLED=true to send them.');
+      return;
     }
+    if (!this.brevo.enabled) this.logger.warn('BREVO_API_KEY is not set: emails are only written to this log, not delivered.');
+    this.timer = setInterval(() => void this.processOutbox(), POLL_MS);
+    this.timer.unref();
+  }
+
+  private kick() {
+    if (!this.config.env.EMAIL_WORKER_ENABLED || this.config.env.NODE_ENV === 'test' || this.kickTimer) return;
+    this.kickTimer = setTimeout(() => {
+      this.kickTimer = undefined;
+      void this.processOutbox();
+    }, 2_000);
+    this.kickTimer.unref();
   }
 
   onModuleDestroy() {
     if (this.timer) clearInterval(this.timer);
+    if (this.kickTimer) clearTimeout(this.kickTimer);
   }
 
   async enqueue(template: TemplateKey, to: { email: string; name?: string | null }, payload: Record<string, unknown> = {}, tx: Tx = this.db, storeId: string | null = null) {
     await tx.exec(`insert into email_outbox (store_id, to_email, to_name, template_key, payload) values ($1, $2, $3, $4, $5)`, [
       storeId, to.email, to.name ?? null, template, JSON.stringify(payload),
     ]);
+    this.kick();
   }
 
   async notifyStoreAdmins(storeId: string, template: TemplateKey, payload: Record<string, unknown>, tx: Tx = this.db) {
@@ -67,40 +86,122 @@ export class EmailService implements OnModuleInit, OnModuleDestroy {
   }
 
   async notifyPlatform(template: TemplateKey, payload: Record<string, unknown>, tx: Tx = this.db) {
-    const email = this.config.env.ADMIN_NOTIFICATION_EMAIL;
-    if (email) await this.enqueue(template, { email }, payload, tx, null);
+    const configured = this.config.env.ADMIN_NOTIFICATION_EMAIL;
+    const recipients = configured
+      ? [configured]
+      : (await tx.many<{ email: string }>(`select email::text as email from profiles where platform_role = 'super_admin' and email is not null and status = 'active'`)).map((r) => r.email);
+    for (const email of new Set(recipients)) await this.enqueue(template, { email }, { platformUrl: this.config.platformUrl, ...payload }, tx, null);
   }
 
-  private async brand(storeId: string | null) {
+  private async brand(storeId: string | null): Promise<EmailBrand> {
+    const platform = await this.platform.get<{ name?: string; logoUrl?: string; primaryColor?: string; accentColor?: string; supportEmail?: string }>('platform');
+    const platformName = platform.name || 'StoreKholo';
     if (!storeId) {
-      const platform = await this.platform.get<{ name?: string }>('platform');
-      return { name: platform.name ?? 'StoreKholo', url: this.config.platformUrl };
+      return { name: platformName, siteUrl: this.config.platformUrl, logoUrl: platform.logoUrl, primaryColor: platform.primaryColor, accentColor: platform.accentColor, supportEmail: platform.supportEmail };
     }
     const row = await this.db.one<{ slug: string; custom_domain: string | null; domain_status: string }>(
       `select slug::text as slug, custom_domain::text as custom_domain, domain_status from stores where id = $1`,
       [storeId],
     );
-    const info = await this.settings.store(storeId);
-    return { name: info.name, url: this.config.storeUrl(row) };
+    const info = (await this.settings.store(storeId)) as Record<string, any>;
+    return {
+      name: info.name,
+      siteUrl: this.config.storeUrl(row),
+      logoUrl: info.logoUrl,
+      primaryColor: info.primaryColor || platform.primaryColor,
+      accentColor: info.primaryColor ? info.primaryColor : platform.accentColor,
+      supportEmail: info.supportEmail || info.email,
+      poweredBy: platformName,
+    };
   }
 
-  async render(templateKey: string, payload: Record<string, unknown>, storeId: string | null = null) {
+  async render(templateKey: string, payload: Record<string, unknown>, storeId: string | null = null, draft?: { subject?: string; html?: string }) {
     const template = await this.db.maybeOne<{ subject: string; html: string; is_active: boolean }>(
       'select subject, html, is_active from email_templates where key = $1',
       [templateKey],
     );
     if (!template) throw new EmailDeliveryError(`Unknown email template ${templateKey}`, false);
     const brand = await this.brand(storeId);
-    const data = { storeName: brand.name, siteUrl: brand.url, ...payload };
-    const subject = renderTemplate(template.subject, data).replace(/&amp;/g, '&').replace(/&#39;/g, "'");
-    const html = emailLayout({
-      storeName: brand.name,
-      siteUrl: brand.url,
-      preheader: subject,
-      body: renderTemplate(template.html, data),
-      footer: `${brand.name} · ${brand.url.replace(/^https?:\/\//, '')} · You are receiving this email because of activity on your account or order.`,
-    });
+    if (!storeId && !templateKey.startsWith('platform_') && typeof payload.storeName === 'string') {
+      brand.poweredBy = brand.name;
+      brand.name = payload.storeName;
+    }
+    const data = { storeName: brand.name, siteUrl: brand.siteUrl, platformName: brand.poweredBy ?? brand.name, ...payload };
+    const subject = renderTemplate(draft?.subject ?? template.subject, data).replace(/&amp;/g, '&').replace(/&#39;/g, "'");
+    const html = emailLayout({ brand, preheader: subject, body: renderTemplate(draft?.html ?? template.html, data) });
     return { subject, html, active: template.is_active, fromName: brand.name };
+  }
+
+  async status() {
+    const counts = await this.db.one<{ queued: number; failed: number; dead: number; sent_today: number; last_error: string | null; last_sent: string | null }>(
+      `select
+         count(*) filter (where status = 'queued')::int as queued,
+         count(*) filter (where status = 'failed' and attempts < $1)::int as failed,
+         count(*) filter (where status = 'failed' and attempts >= $1)::int as dead,
+         count(*) filter (where status = 'sent' and sent_at > now() - interval '24 hours' and provider_message_id is distinct from 'log-only')::int as sent_today,
+         (select last_error from email_outbox where status = 'failed' order by created_at desc limit 1) as last_error,
+         max(sent_at) as last_sent
+       from email_outbox`,
+      [MAX_ATTEMPTS],
+    );
+    const env = this.config.env;
+    const problems: string[] = [];
+    if (!env.EMAIL_WORKER_ENABLED) problems.push('EMAIL_WORKER_ENABLED is false, so queued emails are never sent. Set it to true in the backend .env and restart.');
+    if (!this.brevo.enabled) problems.push('BREVO_API_KEY is empty, so emails are only written to the server log. Add your Brevo API key (it starts with xkeysib-) to the backend .env and restart.');
+    if (counts.dead > 0) problems.push(`${counts.dead} email(s) failed ${MAX_ATTEMPTS} times and stopped retrying. The most common cause is a sender address that is not verified in Brevo.`);
+    return {
+      workerEnabled: env.EMAIL_WORKER_ENABLED,
+      provider: this.brevo.enabled ? 'brevo' : 'log-only',
+      senderEmail: env.BREVO_SENDER_EMAIL,
+      senderName: env.BREVO_SENDER_NAME,
+      dailyLimit: env.BREVO_DAILY_LIMIT,
+      platformRecipients: env.ADMIN_NOTIFICATION_EMAIL ? [env.ADMIN_NOTIFICATION_EMAIL] : 'super admins',
+      ...counts,
+      problems,
+    };
+  }
+
+  async outbox(query: { page?: number; pageSize?: number; q?: string; sort?: string; direction?: string; status?: string; template?: string; storeId?: string }, storeId: string | null) {
+    const { limit, offset } = pageWindow({ page: query.page ?? 1, pageSize: query.pageSize ?? 25 });
+    const params: unknown[] = [];
+    const where: string[] = [];
+    const add = (sql: string, value: unknown) => {
+      params.push(value);
+      where.push(sql.split('?').join(`$${params.length}`));
+    };
+    if (storeId) add('o.store_id = ?', storeId);
+    else if (query.storeId) add('o.store_id = ?', query.storeId);
+    if (query.status === 'dead') where.push(`o.status = 'failed' and o.attempts >= ${MAX_ATTEMPTS}`);
+    else if (query.status) add('o.status::text = ?', query.status);
+    if (query.template) add('o.template_key = ?', query.template);
+    if (query.q) add(`(o.to_email::text ilike ? or o.template_key ilike ? or coalesce(s.name, '') ilike ?)`, `%${query.q}%`);
+    params.push(limit, offset);
+    const rows = await this.db.many(
+      `select o.id, o.to_email, o.to_name, o.template_key, t.name as template_name, o.status, o.attempts, o.last_error, o.provider_message_id,
+              o.send_after, o.sent_at, o.created_at, o.store_id, s.name as store_name, o.attempts >= ${MAX_ATTEMPTS} as gave_up, count(*) over() as total_count
+       from email_outbox o left join stores s on s.id = o.store_id left join email_templates t on t.key = o.template_key
+       ${where.length ? `where ${where.join(' and ')}` : ''}
+       order by ${orderBy(query.sort, query.direction, { created: 'o.created_at', sent: 'o.sent_at', to: 'o.to_email', template: 'o.template_key', status: 'o.status' }, 'o.created_at desc')}
+       limit $${params.length - 1} offset $${params.length}`,
+      params,
+    );
+    return toPage(rows, { page: query.page ?? 1, pageSize: limit });
+  }
+
+  async retry(id: string, storeId: string | null) {
+    await this.db.one(
+      `update email_outbox set status = 'queued', attempts = 0, last_error = null, send_after = now()
+       where id = $1 and status = 'failed'${storeId ? ' and store_id = $2' : ''} returning id`,
+      storeId ? [id, storeId] : [id],
+      'Email',
+    );
+    this.kick();
+  }
+
+  async sendTest(to: string, storeId: string | null, templateKey = 'order_confirmation', payload: Record<string, unknown> = {}, draft?: { subject?: string; html?: string }) {
+    const { subject, html, fromName } = await this.render(templateKey, payload, storeId, draft);
+    const messageId = await this.brevo.send({ to: { email: to }, subject: `[Test] ${subject}`, html, fromName });
+    return { sent: true, messageId, delivery: this.brevo.enabled ? 'brevo' : 'log-only' };
   }
 
   async processOutbox() {

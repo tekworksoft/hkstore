@@ -4,6 +4,7 @@ import { api } from '@/lib/api';
 import { Checkbox, FieldShell, Option, SelectField, TextArea, TextField } from './Field';
 import { useToast } from './Feedback';
 import { Icon } from './Icon';
+import { PALETTES } from '@/lib/palettes';
 
 function ImageField({ def, value, onChange, error }: { def: FieldDef; value: string; onChange: (v: string) => void; error?: string }) {
   const [busy, setBusy] = useState(false);
@@ -23,7 +24,7 @@ function ImageField({ def, value, onChange, error }: { def: FieldDef; value: str
     }
   };
   return (
-    <FieldShell label={def.label} hint={def.hint} error={error} className="span-all">
+    <FieldShell label={def.label} hint={def.hint} tip={def.tip} error={error} className="span-all">
       {() => (
       <div className="image-field">
         <div className="image-field-preview">{value ? <img src={value} alt="" /> : <Icon name="image" />}</div>
@@ -53,6 +54,7 @@ export interface FieldDef {
   options?: Option[] | (() => Option[]);
   required?: boolean;
   hint?: ReactNode;
+  tip?: ReactNode | false;
   placeholder?: string;
   span?: boolean;
   min?: number;
@@ -101,7 +103,7 @@ export function FormFields({ fields, values, onChange, errors = {} }: {
     <div className="form-grid">
       {fields.map((def) => {
         const value = values[def.name];
-        const common = { label: def.label, hint: def.hint, error: errors[def.name], className: def.span || def.type === 'textarea' || def.type === 'code' ? 'span-all' : undefined };
+        const common = { label: def.label, hint: def.hint, tip: def.tip, error: errors[def.name], className: def.span || def.type === 'textarea' || def.type === 'code' ? 'span-all' : undefined };
         const set = (raw: string | boolean) => onChange(def.name, parseField(def, raw));
         switch (def.type) {
           case 'checkbox':
@@ -121,12 +123,19 @@ export function FormFields({ fields, values, onChange, errors = {} }: {
             return <ImageField key={def.name} def={def} value={String(value ?? '')} onChange={(v) => onChange(def.name, v)} error={errors[def.name]} />;
           case 'color':
             return (
-              <FieldShell key={def.name} label={def.label} hint={def.hint} error={errors[def.name]}>
+              <FieldShell key={def.name} label={def.label} hint={def.hint} tip={def.tip} error={errors[def.name]}>
                 {(a11y) => (
+                  <>
                   <div className="cluster" style={{ '--cluster-gap': '10px', flexWrap: 'nowrap' } as React.CSSProperties}>
                     <input type="color" className="color-swatch" value={/^#[0-9a-f]{6}$/i.test(String(value ?? '')) ? String(value) : '#6d3bff'} onChange={(e) => onChange(def.name, e.target.value)} aria-label={def.label} />
                     <input className="input" {...a11y} value={String(value ?? '')} placeholder="#6d3bff" onChange={(e) => onChange(def.name, e.target.value)} />
                   </div>
+                  <div className="swatches" role="group" aria-label={`${def.label} suggestions`}>
+                    {PALETTES.map((p) => (
+                      <button key={p.name} type="button" className="swatch" title={p.name} aria-label={p.name} aria-pressed={String(value ?? '').toLowerCase() === p.primary} style={{ background: p.primary }} onClick={() => onChange(def.name, p.primary)} />
+                    ))}
+                  </div>
+                  </>
                 )}
               </FieldShell>
             );

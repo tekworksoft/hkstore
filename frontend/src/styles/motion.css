@@ -1,0 +1,58 @@
+.page-anim { animation: page-in 380ms var(--ease-out, cubic-bezier(.16,1,.3,1)) both; }
+@keyframes page-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+.reveal { opacity: 0; transform: translateY(26px); transition: opacity 640ms var(--ease-out, ease), transform 640ms var(--ease-out, ease); }
+.reveal.is-revealed { opacity: 1; transform: none; }
+
+.btn { transition: transform var(--dur-1) var(--ease), box-shadow var(--dur-2) var(--ease), background-color var(--dur-2), border-color var(--dur-2), color var(--dur-2), filter var(--dur-2); }
+.btn:hover:not(:disabled) { transform: translateY(-1px); }
+.btn:active:not(:disabled) { transform: translateY(0) scale(0.97); }
+.icon-btn { transition: transform var(--dur-1) var(--ease), background-color var(--dur-2), color var(--dur-2); }
+.icon-btn:hover { transform: scale(1.06); }
+.icon-btn:active { transform: scale(0.94); }
+
+.card { transition: box-shadow var(--dur-2) var(--ease), transform var(--dur-2) var(--ease), border-color var(--dur-2); }
+a.card:hover, .card[data-clickable='true']:hover, .stat[href]:hover, a.stat:hover { transform: translateY(-3px); box-shadow: var(--shadow-2); }
+.stat, .kpi { animation: rise 520ms var(--ease-out) both; }
+.stat-grid > :nth-child(2), .kpis > :nth-child(2) { animation-delay: 50ms; }
+.stat-grid > :nth-child(3), .kpis > :nth-child(3) { animation-delay: 100ms; }
+.stat-grid > :nth-child(4), .kpis > :nth-child(4) { animation-delay: 150ms; }
+.stat-grid > :nth-child(5) { animation-delay: 200ms; }
+.stat-grid > :nth-child(6) { animation-delay: 250ms; }
+.stat-grid > :nth-child(7) { animation-delay: 300ms; }
+.stat-grid > :nth-child(8) { animation-delay: 350ms; }
+@keyframes rise { from { opacity: 0; transform: translateY(12px) scale(0.985); } to { opacity: 1; transform: none; } }
+
+.admin-nav a { transition: background-color var(--dur-2) var(--ease), color var(--dur-2), transform var(--dur-1) var(--ease), box-shadow var(--dur-2); }
+.admin-nav a:hover:not(.active) { transform: translateX(3px); }
+.admin-nav a svg { transition: transform var(--dur-2) var(--ease); }
+.admin-nav a:hover svg { transform: scale(1.12) rotate(-4deg); }
+
+.tab { transition: color var(--dur-2), border-color var(--dur-2); }
+.tab-panel { animation: page-in 320ms var(--ease-out) both; }
+
+.input, .select, .textarea { transition: border-color var(--dur-2), box-shadow var(--dur-2), background-color var(--dur-2); }
+.input:focus, .select:focus, .textarea:focus { box-shadow: 0 0 0 4px color-mix(in srgb, var(--ember) 16%, transparent); }
+
+.badge { animation: badge-in 300ms var(--ease-out) both; }
+@keyframes badge-in { from { opacity: 0; transform: scale(0.85); } to { opacity: 1; transform: none; } }
+
+.product-card-media img { transition: transform 600ms var(--ease-out); }
+.product-card:hover .product-card-media img { transform: scale(1.05); }
+
+.empty-state, .empty { animation: rise 520ms var(--ease-out) both; }
+.empty-icon svg { animation: float 4s ease-in-out infinite; }
+@keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+
+.alert { animation: rise 380ms var(--ease-out) both; }
+.nav-count { animation: pulse-count 2.4s ease-in-out infinite; }
+@keyframes pulse-count { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+
+.pf-hero h1, .pf-hero p, .pf-hero .cluster { animation: rise 700ms var(--ease-out) both; }
+.pf-hero p { animation-delay: 90ms; }
+.pf-hero .cluster { animation-delay: 180ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal { opacity: 1; transform: none; }
+  .btn:hover:not(:disabled), a.card:hover, a.stat:hover, .admin-nav a:hover:not(.active) { transform: none; }
+}

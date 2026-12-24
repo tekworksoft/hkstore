@@ -3,7 +3,7 @@ import { ChangeEvent, DragEvent, FormEvent, useEffect, useRef, useState } from '
 import { Link, useNavigate, useParams } from 'react-router';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { DataTable } from '@/components/ui/DataTable';
-import { Pagination, ProductImage } from '@/components/ui/Display';
+import { ProductImage } from '@/components/ui/Display';
 import { Checkbox, SelectField, TextField } from '@/components/ui/Field';
 import { Alert, EmptyState, ErrorState, PageLoader, StatusBadge, useToast } from '@/components/ui/Feedback';
 import { FieldDef, FormFields, FormValues } from '@/components/ui/FormFields';
@@ -144,6 +144,8 @@ export function Products() {
         </div>
       )}
       <DataTable
+        pageInfo={data}
+        list={list}
         rows={data?.items}
         loading={isPending}
         rowKey={(r) => r.id}
@@ -173,7 +175,6 @@ export function Products() {
         ]}
         empty={<EmptyState icon="tag" title="No products found" action={<ButtonLink to="/admin/products/new" icon="plus">Add product</ButtonLink>}>Adjust the filters or add your first product.</EmptyState>}
       />
-      {data && <Pagination page={data.page} pageCount={data.pageCount} onPage={(p) => list.set({ page: String(p) })} />}
       <ImportDialog open={importing} onClose={() => setImporting(false)} />
       <ConfirmDialog open={confirmDelete} onClose={() => setConfirmDelete(false)} onConfirm={() => bulk.mutate()} title={`Delete ${selected.size} products?`} message="Products that appear in past orders are archived instead of deleted to keep order history intact." confirmLabel="Delete" danger loading={bulk.isPending} />
     </>
@@ -481,6 +482,8 @@ export function Inventory() {
         <Checkbox label="Low stock only" checked={list.get('lowStock') === 'true'} onChange={(e) => list.set({ lowStock: e.target.checked ? 'true' : null })} />
       </div>
       <DataTable
+        pageInfo={data}
+        list={list}
         rows={data?.items}
         loading={isPending}
         rowKey={(r) => r.id}
@@ -503,7 +506,6 @@ export function Inventory() {
           },
         ]}
       />
-      {data && <Pagination page={data.page} pageCount={data.pageCount} onPage={(p) => list.set({ page: String(p) })} />}
       <Modal open={Boolean(adjusting)} onClose={() => setAdjusting(null)} title="Adjust stock" footer={<Button onClick={() => adjust.mutate(undefined)} loading={adjust.isPending} disabled={form.amount === '' || form.reason.length < 2}>Save</Button>}>
         {adjusting && (
           <div className="stack">
@@ -546,6 +548,8 @@ export function Reviews() {
         ))}
       </div>
       <DataTable
+        pageInfo={data}
+        list={list}
         rows={data?.items}
         loading={isPending}
         rowKey={(r) => r.id}
@@ -567,7 +571,6 @@ export function Reviews() {
         ]}
         empty={<EmptyState icon="star" title="No reviews here">Reviews in this state will appear here.</EmptyState>}
       />
-      {data && <Pagination page={data.page} pageCount={data.pageCount} onPage={(p) => list.set({ page: String(p) })} />}
     </>
   );
 }

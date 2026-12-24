@@ -367,7 +367,8 @@ describe('Commerce flow (e2e)', () => {
     const pending = await db.one(`select count(*)::int as count from email_outbox where status <> 'sent'`);
     expect(pending.count).toBe(0);
     const rendered = await email.render('order_confirmation', { orderNumber: 1, total: '$1', orderUrl: 'x', itemsTable: '<table></table>' }, halkonId);
-    expect(rendered.subject).toBe('Order #1 received');
+    expect(rendered.subject).toBe('Order #1 received. Thank you for shopping with Halkon!');
+    expect(rendered.html).toContain('Track your order');
     expect(rendered.html).toContain('Halkon');
   });
 

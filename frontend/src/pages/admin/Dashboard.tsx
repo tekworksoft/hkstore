@@ -7,6 +7,7 @@ import { EmptyState, Skeleton, StatusBadge } from '@/components/ui/Feedback';
 import { api } from '@/lib/api';
 import { date, money, number } from '@/lib/format';
 import { Page } from '@/lib/types';
+import { GettingStarted } from './GettingStarted';
 import { AdminPageHead } from './shared';
 
 const RANGES = [7, 30, 90, 365];
@@ -93,6 +94,7 @@ export function Dashboard() {
   return (
     <>
       <AdminPageHead title="Dashboard" description="A live view of sales, fulfilment and stock." actions={<RangePicker days={days} onChange={setDays} />} />
+      <GettingStarted />
       <div className="kpis">
         {summary.isPending
           ? Array.from({ length: 4 }, (_, i) => <div key={i} className="card"><Skeleton height={60} /></div>)

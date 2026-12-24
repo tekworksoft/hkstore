@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { Link, Navigate, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { Seo } from '@/components/Seo';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { Logo } from '@/components/ui/Display';
@@ -15,6 +15,7 @@ import { OwnedStore, Plan } from '@/lib/types';
 import { useAuth } from '@/providers/AuthProvider';
 import { useTheme } from '@/providers/ThemeProvider';
 import '@/styles/platform.css';
+import { AnimatedOutlet, useReveal } from '@/components/Motion';
 
 export { usePlatformInfo } from '@/providers/PlatformBrand';
 
@@ -24,13 +25,61 @@ export function slugify(text: string) {
   return text.toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/[\s_]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
 }
 
+function scrollToSection(id: string) {
+  const el = document.getElementById(id);
+  if (!el) return false;
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+  return true;
+}
+
+function SectionLink({ id, children }: { id: string; children: React.ReactNode }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  return (
+    <a
+      href={`/#${id}`}
+      aria-current={location.pathname === '/' && location.hash === `#${id}` ? 'true' : undefined}
+      onClick={(e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+        e.preventDefault();
+        if (location.pathname === '/') {
+          scrollToSection(id);
+          navigate({ pathname: '/', hash: id }, { replace: true, preventScrollReset: true });
+        } else {
+          navigate({ pathname: '/', hash: id });
+        }
+      }}
+    >
+      {children}
+    </a>
+  );
+}
+
+function useScrollToHash() {
+  const location = useLocation();
+  useEffect(() => {
+    if (!location.hash) return;
+    const id = decodeURIComponent(location.hash.slice(1));
+    let tries = 0;
+    const tick = () => {
+      if (scrollToSection(id) || tries++ > 20) return;
+      timer = window.setTimeout(tick, 60);
+    };
+    let timer = window.setTimeout(tick, 30);
+    return () => window.clearTimeout(timer);
+  }, [location.pathname, location.hash]);
+}
+
 export function PlatformLayout() {
   const { session, isSuperAdmin, signOut } = useAuth();
   const { resolved, toggle } = useTheme();
   const [open, setOpen] = useState(false);
   const location = useLocation();
   const brand = usePlatformBrand();
-  useEffect(() => setOpen(false), [location.pathname]);
+  useEffect(() => setOpen(false), [location.pathname, location.hash]);
+  useScrollToHash();
+  useReveal();
   return (
     <div className="pf">
       <a href="#main" className="skip-link">Skip to content</a>
@@ -40,8 +89,8 @@ export function PlatformLayout() {
           <Link to="/" className="pf-brand" aria-label={`${brand.name} home`}><Logo platform name={brand.name} src={brand.logoUrl} /></Link>
           <nav className="pf-nav" data-open={open} aria-label="Main">
             <NavLink to="/" end>Home</NavLink>
-            <a href="/#pricing">Pricing</a>
-            <a href="/#how">How it works</a>
+            <SectionLink id="pricing">Pricing</SectionLink>
+            <SectionLink id="how">How it works</SectionLink>
             {session && <NavLink to="/stores">My stores</NavLink>}
             {isSuperAdmin && <NavLink to="/platform">Super admin</NavLink>}
           </nav>
@@ -63,7 +112,7 @@ export function PlatformLayout() {
         </div>
       </header>
       <main id="main" tabIndex={-1}>
-        <Outlet />
+        <AnimatedOutlet />
       </main>
       <footer className="pf-footer">
         <div className="container-wide spread">

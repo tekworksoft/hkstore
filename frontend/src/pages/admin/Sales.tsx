@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { AddressBlock } from '@/components/store/AddressFields';
 import { Button } from '@/components/ui/Button';
 import { DataTable } from '@/components/ui/DataTable';
-import { Pagination, ProductImage } from '@/components/ui/Display';
+import { ProductImage } from '@/components/ui/Display';
 import { Checkbox, SelectField, TextArea, TextField } from '@/components/ui/Field';
 import { Alert, EmptyState, ErrorState, PageLoader, StatusBadge } from '@/components/ui/Feedback';
 import { Icon } from '@/components/ui/Icon';
@@ -41,6 +41,8 @@ export function Orders() {
         <input className="input input-sm" style={{ width: 'auto' }} type="date" aria-label="To date" value={list.get('to')} onChange={(e) => list.set({ to: e.target.value })} />
       </div>
       <DataTable
+        pageInfo={data}
+        list={list}
         rows={data?.items}
         loading={isPending}
         rowKey={(r) => r.id}
@@ -59,7 +61,6 @@ export function Orders() {
         ]}
         empty={<EmptyState icon="box" title="No orders match">Try clearing filters.</EmptyState>}
       />
-      {data && <Pagination page={data.page} pageCount={data.pageCount} onPage={(p) => list.set({ page: String(p) })} />}
     </>
   );
 }
@@ -230,6 +231,8 @@ export function Customers() {
         <FilterSelect label="Role" value={list.get('role')} options={statusOptions(['customer', 'staff', 'admin'])} onChange={(role) => list.set({ role })} />
       </div>
       <DataTable
+        pageInfo={data}
+        list={list}
         rows={data?.items}
         loading={isPending}
         rowKey={(r) => r.id}
@@ -246,7 +249,6 @@ export function Customers() {
           { key: 'created_at', header: 'Joined', sortKey: 'created', render: (r) => <span className="small">{date(r.created_at)}</span> },
         ]}
       />
-      {data && <Pagination page={data.page} pageCount={data.pageCount} onPage={(p) => list.set({ page: String(p) })} />}
     </>
   );
 }
@@ -329,6 +331,8 @@ export function Support() {
         {['open', 'pending', 'closed'].map((s) => <button key={s} role="tab" className="tab" aria-selected={list.get('status') === s} onClick={() => list.set({ status: s })}>{humanize(s)}</button>)}
       </div>
       <DataTable
+        pageInfo={data}
+        list={list}
         rows={data?.items}
         loading={isPending}
         rowKey={(r) => r.id}
@@ -342,7 +346,6 @@ export function Support() {
         ]}
         empty={<EmptyState icon="message" title="Inbox zero">No tickets in this state.</EmptyState>}
       />
-      {data && <Pagination page={data.page} pageCount={data.pageCount} onPage={(p) => list.set({ page: String(p) })} />}
       <Modal open={Boolean(id)} onClose={() => navigate(`/admin/support?status=${list.get('status')}`)} title={ticket.data?.subject ?? 'Ticket'} width={720}>
         {ticket.isPending ? <PageLoader /> : ticket.data && (
           <div className="stack">

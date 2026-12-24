@@ -262,4 +262,24 @@ describe('Multi-store platform (e2e)', () => {
     const billing = await http.get('/admin/billing').set(auth(shopperToken)).set('x-store-slug', 'tech-zone').expect(200);
     expect(billing.body.payments[0]).toMatchObject({ status: 'rejected', review_note: 'Amount does not match the plan price.' });
   });
+
+  it('emails owners and the platform team and lets the super admin see delivery', async () => {
+    const created = await db.one(`select count(*)::int as count from email_outbox where template_key = 'platform_store_created'`);
+    expect(created.count).toBeGreaterThan(0);
+    const team = await db.one(`select count(*)::int as count from email_outbox where template_key = 'platform_new_store'`);
+    expect(team.count).toBeGreaterThan(0);
+    await http.get('/platform/admin/email/status').set(auth(ownerToken)).expect(403);
+    const status = await http.get('/platform/admin/email/status').set(auth(superToken)).expect(200);
+    expect(status.body).toMatchObject({ workerEnabled: true, provider: 'log-only' });
+    expect(status.body.problems.join(' ')).toContain('BREVO_API_KEY');
+    const log = await http.get('/platform/admin/email/outbox?pageSize=5&q=platform_store').set(auth(superToken)).expect(200);
+    expect(log.body.items.length).toBeGreaterThan(0);
+    expect(log.body.items.every((i: any) => i.template_key.startsWith('platform_store'))).toBe(true);
+    const failed = await db.one(`update email_outbox set status = 'failed', attempts = 5, last_error = 'sender not verified' where id = $1 returning id`, [log.body.items[0].id]);
+    await http.post(`/platform/admin/email/outbox/${failed.id}/retry`).set(auth(superToken)).expect(201);
+    expect((await db.one(`select status, attempts from email_outbox where id = $1`, [failed.id]))).toMatchObject({ status: 'queued', attempts: 0 });
+    const draft = await http.post('/platform/email-templates/order_shipped/preview').set(auth(superToken)).send({ subject: 'Hi {{orderNumber}}', html: '<h1>Draft {{carrier}}</h1>' }).expect(201);
+    expect(draft.body.subject).toBe('Hi 1042');
+    expect(draft.body.html).toContain('Draft');
+  });
 });

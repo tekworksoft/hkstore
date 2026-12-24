@@ -112,7 +112,26 @@ export class PlatformService implements OnModuleInit, OnModuleDestroy {
     });
     this.resolver.invalidate();
     this.guard.invalidate(user.id);
-    return this.withUrls(store);
+    const urls = this.withUrls(store);
+    const payload = {
+      storeName: store.name, storeSlug: store.slug, planName: plan.name, ownerEmail: user.email,
+      storefrontUrl: urls.storefrontUrl, ...this.links(store.slug),
+      nextStep: free ? 'Your store is open. Add your first products and share your link.' : 'Choose how to pay for your plan and upload the receipt. We open your store as soon as we verify it.',
+      statusLabel: free ? 'Open' : 'Waiting for payment',
+    };
+    await this.email.enqueue('platform_store_created', { email: user.email }, payload, this.db, null).catch((e) => this.logger.warn(`store_created email: ${(e as Error).message}`));
+    await this.email.notifyPlatform('platform_new_store', { ...payload, reviewUrl: `${this.config.platformUrl}/platform/stores/${store.id}` }).catch((e) => this.logger.warn(`new_store email: ${(e as Error).message}`));
+    return urls;
+  }
+
+  private async domainActivated(storeId: string) {
+    const row = await this.db.maybeOne(
+      `select s.name, s.slug::text as slug, s.custom_domain::text as domain, p.email::text as email from stores s left join profiles p on p.id = s.owner_id where s.id = $1`,
+      [storeId],
+    );
+    if (row?.email && row.domain) {
+      await this.email.enqueue('platform_domain_active', { email: row.email }, { storeName: row.name, domain: row.domain, domainUrl: `https://${row.domain}`, ...this.links(row.slug) }, this.db, null);
+    }
   }
 
   private withUrls<T extends Record<string, any>>(store: T): T & { storefrontUrl: string; dashboardUrl: string } {
@@ -281,6 +300,7 @@ export class PlatformService implements OnModuleInit, OnModuleDestroy {
       }
     });
     this.resolver.invalidate();
+    if (dto.domainStatus === 'active' && store.domain_status !== 'active') await this.domainActivated(id);
     await this.audit.log({ storeId: id, actorId: actor.id, action: 'platform_update', entity: 'Store', entityId: id, data: dto });
     return this.storeDetail(id);
   }
@@ -301,7 +321,7 @@ export class PlatformService implements OnModuleInit, OnModuleDestroy {
          sp.receipt_path is not null as has_receipt, s.id as store_id, s.name as store_name, s.slug::text as store_slug, s.status as store_status,
          p.name as plan_name, p.price as plan_price, u.email as submitted_by_email, count(*) over() as total_count
        from subscription_payments sp join stores s on s.id = sp.store_id left join plans p on p.id = sp.plan_id left join profiles u on u.id = sp.submitted_by
-       ${qb.whereSql} order by sp.status = 'submitted' desc, sp.created_at desc limit ${qb.param(limit)} offset ${qb.param(offset)}`,
+       ${qb.whereSql} order by ${query.sort ? orderBy(query.sort, query.direction, { created: 'sp.created_at', amount: 'sp.amount', store: 's.name', status: 'sp.status' }, 'sp.created_at desc') : `sp.status = 'submitted' desc, sp.created_at desc`} limit ${qb.param(limit)} offset ${qb.param(offset)}`,
       qb.params,
     );
     return toPage(rows, query);
@@ -349,7 +369,7 @@ export class PlatformService implements OnModuleInit, OnModuleDestroy {
       `select p.id, p.email, p.full_name, p.platform_role, p.status, p.created_at,
          (select count(*)::int from store_members m where m.user_id = p.id and m.role = 'owner') as stores_owned,
          count(*) over() as total_count
-       from profiles p ${qb.whereSql} order by p.created_at desc limit ${qb.param(limit)} offset ${qb.param(offset)}`,
+       from profiles p ${qb.whereSql} order by ${orderBy(query.sort, query.direction, { created: 'p.created_at', email: 'p.email', name: 'p.full_name', stores: 'stores_owned' }, 'p.created_at desc')} limit ${qb.param(limit)} offset ${qb.param(offset)}`,
       qb.params,
     );
     return toPage(rows, query);
@@ -439,7 +459,7 @@ export class PlatformService implements OnModuleInit, OnModuleDestroy {
   }
 
   async checkDomain(store: StoreContext) {
-    const row = await this.db.one(`select custom_domain::text as domain, domain_provider_id from stores where id = $1`, [store.id]);
+    const row = await this.db.one(`select custom_domain::text as domain, domain_provider_id, domain_status from stores where id = $1`, [store.id]);
     if (!row.domain) throw new BadRequestException('Add a domain first.');
     const ok = await this.pointsToPlatform(row.domain);
     let status = ok ? 'verified' : 'pending';
@@ -456,6 +476,7 @@ export class PlatformService implements OnModuleInit, OnModuleDestroy {
     }
     await this.db.exec(`update stores set domain_status = $2::domain_status, domain_provider_id = $3, domain_checked_at = now() where id = $1`, [store.id, status, providerId]);
     this.resolver.invalidate();
+    if (status === 'active' && row.domain_status !== 'active') await this.domainActivated(store.id);
     return { ...(await this.domain(store)), dnsOk: ok };
   }
 

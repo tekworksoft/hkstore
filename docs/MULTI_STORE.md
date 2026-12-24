@@ -82,3 +82,34 @@ Everything is stored in `store.platform_settings` under the `platform` key and s
 ## Upgrading an existing database
 
 Run `supabase/migrations/20261225000006_storekholo_brand.sql` in the Supabase SQL editor. It renames the platform to StoreKholo and moves the support email to `support@storekholo.pk`, but only if you had not already changed them.
+
+Then run `supabase/migrations/20261225000007_email_templates_v2.sql`. It installs the redesigned email templates and adds three new ones: *store created* (sent to the owner), *new store* (sent to the platform team) and *domain connected*. It replaces the subject and body of every built-in template, so copy out any template you edited yourself before running it.
+
+## Emails
+
+Every event sends an email automatically through the outbox:
+
+| Event | Who gets it |
+| --- | --- |
+| Order placed | Shopper (order confirmation with items, totals, address and progress bar) and store owner (new order) |
+| Order confirmed, packed, delivered or cancelled | Shopper |
+| Order shipped | Shopper (courier and tracking number) |
+| Payment received or failed, refund issued | Shopper |
+| Account created | Shopper |
+| Low stock | Store owner |
+| Support message and reply | Shopper and store owner |
+| Store created | Owner, and the platform team |
+| Plan payment submitted | Platform team |
+| Plan payment approved or rejected, store paused, plan ending soon, domain connected | Owner |
+
+Emails use the store's logo, main colour, name and support email. Platform emails use the platform colours from *Website and colours*.
+
+To make delivery work, set these on the API and restart it:
+
+- `BREVO_API_KEY`: a Brevo **API key** (it starts with `xkeysib-`). The SMTP password does not work.
+- `BREVO_SENDER_EMAIL`: an address on a domain you verified in Brevo, for example `orders@mail.storekholo.pk`.
+- `BREVO_SENDER_NAME`: for example `StoreKholo`. Store emails use the store's name instead.
+- `ADMIN_NOTIFICATION_EMAIL` (optional): where platform alerts go. If empty they go to every super admin.
+- `EMAIL_WORKER_ENABLED`: leave it unset or set it to `true`. Before this release an unset value turned sending off, which is why order emails never arrived.
+
+Super admin → **Emails** shows whether delivery is working, lists every email with its status (with a *Retry* button for failures), sends test emails and has a template designer with a live desktop and phone preview. Store owners see their own sent emails and previews under **Emails** in their dashboard.

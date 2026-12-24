@@ -35,12 +35,18 @@ export function useBrandColors(primary?: string | null, accent?: string | null) 
 export function useFavicon(href?: string | null) {
   useEffect(() => {
     if (!href) return;
-    const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
-    if (!link) return;
-    const previous = link.href;
-    link.href = href;
+    const links = [...document.querySelectorAll<HTMLLinkElement>('link[rel="icon"]')];
+    if (!links.length) return;
+    const previous = links.map((l) => ({ href: l.href, type: l.type }));
+    links.forEach((l) => {
+      l.href = href;
+      l.removeAttribute('type');
+    });
     return () => {
-      link.href = previous;
+      links.forEach((l, i) => {
+        l.href = previous[i].href;
+        if (previous[i].type) l.type = previous[i].type;
+      });
     };
   }, [href]);
 }

@@ -6,6 +6,11 @@ const bool = z
   .optional()
   .transform((v) => v === 'true' || v === '1');
 
+const boolOn = z
+  .enum(['true', 'false', '1', '0'])
+  .optional()
+  .transform((v) => v === undefined || v === 'true' || v === '1');
+
 const list = z
   .string()
   .optional()
@@ -42,7 +47,7 @@ export const envSchema = z.object({
   STRIPE_SECRET_KEY: z.string().optional(),
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
   ENABLE_API_DOCS: bool,
-  EMAIL_WORKER_ENABLED: bool,
+  EMAIL_WORKER_ENABLED: boolOn,
 });
 
 export type Env = z.infer<typeof envSchema>;

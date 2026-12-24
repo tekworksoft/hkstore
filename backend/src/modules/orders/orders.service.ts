@@ -6,7 +6,7 @@ import { orderBy, pageWindow, PageQueryDto, toPage } from '../../common/http/pag
 import { formatMoney } from '../../common/utils/money';
 import { AppConfig } from '../../config/app-config';
 import { SettingsService } from '../content/settings.service';
-import { itemsTable } from '../email/email-layout';
+import { addressBlock, itemsTable, orderProgress, summaryTable } from '../email/email-layout';
 import { EmailService } from '../email/email.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -83,15 +83,31 @@ export class OrdersService {
 
   async emailPayload(order: Record<string, any>, tx: Tx = this.db) {
     const items = await tx.many(`select title, variant_title, quantity, total from order_items where order_id = $1`, [order.id]);
-    const formatted = await Promise.all(items.map(async (i) => ({ title: i.title, variantTitle: i.variant_title, quantity: i.quantity, total: await this.money(order.store_id, i.total, order.currency) })));
+    const money = (value: number) => this.money(order.store_id, value, order.currency);
+    const formatted = await Promise.all(items.map(async (i) => ({ title: i.title, variantTitle: i.variant_title, quantity: i.quantity, total: await money(i.total) })));
     const store = await this.storeRow(order.store_id, tx);
+    const lines: { label: string; value: string; total?: boolean }[] = [{ label: 'Subtotal', value: await money(order.subtotal) }];
+    if (Number(order.discount_total) > 0) lines.push({ label: `Discount${order.discount_code ? ` (${order.discount_code})` : ''}`, value: `− ${await money(order.discount_total)}` });
+    lines.push({ label: order.shipping_method_name ? `Shipping · ${order.shipping_method_name}` : 'Shipping', value: Number(order.shipping_total) > 0 ? await money(order.shipping_total) : 'Free' });
+    if (Number(order.tax_total) > 0) lines.push({ label: 'Tax', value: await money(order.tax_total) });
+    lines.push({ label: 'Total', value: await money(order.total), total: true });
+    const address = (order.shipping_address ?? {}) as Record<string, unknown>;
+    const gateway = this.gateways.find(order.payment_provider);
     return {
       orderNumber: order.number,
-      total: await this.money(order.store_id, order.total, order.currency),
+      name: typeof address.fullName === 'string' ? address.fullName.split(' ')[0] : '',
+      customerName: address.fullName ?? '',
+      phone: address.phone ?? '',
+      total: await money(order.total),
       email: order.email,
+      paymentMethod: gateway?.label ?? order.payment_provider,
+      placedAt: new Date(order.placed_at ?? order.created_at ?? Date.now()).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }),
       orderUrl: `${this.config.storeUrl(store)}/orders/${order.access_token}`,
       adminUrl: `${this.config.dashboardUrl(store.slug)}/orders/${order.id}`,
       itemsTable: itemsTable(formatted),
+      summaryTable: summaryTable(lines),
+      shippingAddress: addressBlock(address),
+      progress: orderProgress(order.status),
     };
   }
 

@@ -1,3 +1,4 @@
+import { PALETTES } from '@/lib/palettes';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
@@ -11,14 +12,7 @@ import { AdminPageHead } from '@/pages/admin/shared';
 
 const ICONS: IconName[] = ['tag', 'box', 'sparkle', 'globe', 'users', 'chart', 'truck', 'shield', 'card', 'heart', 'star', 'bag', 'mail', 'phone', 'settings', 'layers', 'image', 'percent', 'check', 'home'];
 
-const PRESETS = [
-  { name: 'Violet', primary: '#6d3bff', accent: '#ff3d8b' },
-  { name: 'Emerald', primary: '#0f9d58', accent: '#14b8a6' },
-  { name: 'Ocean', primary: '#2563eb', accent: '#06b6d4' },
-  { name: 'Sunset', primary: '#ea580c', accent: '#e11d48' },
-  { name: 'Royal', primary: '#4338ca', accent: '#a21caf' },
-  { name: 'Charcoal', primary: '#111827', accent: '#6b7280' },
-];
+const PRESETS = PALETTES;
 
 type Value = ReturnType<typeof withLandingDefaults>;
 

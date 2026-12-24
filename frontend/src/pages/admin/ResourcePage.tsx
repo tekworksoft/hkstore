@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Column, DataTable } from '@/components/ui/DataTable';
-import { Pagination } from '@/components/ui/Display';
 import { EmptyState } from '@/components/ui/Feedback';
 import { FieldDef, FormFields, FormValues } from '@/components/ui/FormFields';
 import { ConfirmDialog, Drawer } from '@/components/ui/Overlay';
@@ -64,6 +63,8 @@ export function ResourcePage<T extends { id: string }>({ config }: { config: Res
         <SearchInput value={list.get('q')} onChange={(q) => list.set({ q })} placeholder={config.searchPlaceholder ?? `Search ${config.title.toLowerCase()}`} />
       </div>
       <DataTable
+        pageInfo={data}
+        list={list}
         rows={data?.items}
         loading={isPending}
         columns={columns}
@@ -73,7 +74,6 @@ export function ResourcePage<T extends { id: string }>({ config }: { config: Res
         onRowClick={(row) => setEditing({ id: row.id, values: toCamel(row as Record<string, unknown>) })}
         empty={<EmptyState title={`No ${config.title.toLowerCase()} yet`} action={<Button icon="plus" onClick={() => setEditing({ values: { ...config.defaults } })}>Create the first one</Button>} />}
       />
-      {data && <Pagination page={data.page} pageCount={data.pageCount} onPage={(p) => list.set({ page: String(p) })} />}
       <Drawer
         open={Boolean(editing)}
         onClose={() => setEditing(null)}

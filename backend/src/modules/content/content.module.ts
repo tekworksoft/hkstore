@@ -1,7 +1,7 @@
-import { BadRequestException, Body, Controller, Get, Header, Module, Param, Post, Put, Query, Req, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Header, Module, Param, ParseUUIDPipe, Post, Put, Query, Req, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
-import { IsBoolean, IsEmail, IsObject, IsOptional, IsString, Length, MaxLength } from 'class-validator';
+import { IsBoolean, IsEmail, IsIn, IsObject, IsOptional, IsString, IsUUID, Length, MaxLength } from 'class-validator';
 import { Request } from 'express';
 import { memoryStorage } from 'multer';
 import { AuditService } from '../../common/audit/audit.service';
@@ -13,6 +13,7 @@ import { clientIp } from '../../common/http/request-context';
 import { CatalogModule } from '../catalog/catalog.module';
 import { CatalogService } from '../catalog/catalog.service';
 import { BrevoClient } from '../email/brevo.client';
+import { addressBlock, itemsTable, orderProgress, summaryTable } from '../email/email-layout';
 import { EmailService } from '../email/email.service';
 import { MAX_UPLOAD_BYTES, StorageService } from '../media/storage.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -31,17 +32,53 @@ class TemplateDto {
 
 class TestEmailDto {
   @ApiProperty() @IsEmail() to: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @Length(1, 200) subject?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(50000) html?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(60) template?: string;
+}
+
+class DraftDto {
+  @ApiPropertyOptional() @IsOptional() @IsString() @Length(1, 200) subject?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(50000) html?: string;
+}
+
+export class OutboxQueryDto extends PageQueryDto {
+  @ApiPropertyOptional() @IsOptional() @IsIn(['queued', 'sending', 'sent', 'failed', 'dead']) status?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(60) template?: string;
+  @ApiPropertyOptional() @IsOptional() @IsUUID() storeId?: string;
 }
 
 const SETTING_KEY = /^[a-z][a-z0-9_]{1,40}$/;
 
 const SAMPLE_PAYLOAD = {
-  name: 'Alex', orderNumber: 100042, total: '$148.00', amount: '$48.00', statusLabel: 'shipped', message: 'Thanks for shopping with us.',
-  carrier: 'UPS', trackingNumber: '1Z999AA10123456784', trackingUrl: '#', orderUrl: '#', adminUrl: '#', subject: 'Question about sizing',
-  email: 'alex@example.com', sku: 'SKU-001', title: 'Sample product', stock: 3, storeSlug: 'sample-store', planName: 'Starter', method: 'Easypaisa',
-  reference: 'TX12345', reviewUrl: '#', dashboardUrl: '#', billingUrl: '#', periodEnd: 'January 31, 2027', note: 'The amount did not match.', reason: 'Your plan has ended.',
-  itemsTable: '<table class="items"><tr><td>Merino Crew Sweater × 1</td><td class="r">$145.00</td></tr></table>',
+  name: 'Ayesha', customerName: 'Ayesha Khan', orderNumber: 1042, total: 'Rs 7,450', amount: 'Rs 2,500', statusLabel: 'confirmed',
+  message: 'Good news! We have confirmed your order and are packing it now.', placedAt: '24 December 2026', paymentMethod: 'Cash on delivery',
+  carrier: 'TCS', trackingNumber: 'TCS77810342', trackingUrl: '#', orderUrl: '#', adminUrl: '#', subject: 'Question about sizing',
+  email: 'ayesha@example.com', phone: '+92 300 1234567', sku: 'KRT-LWN-BLU-M', title: 'Lawn kurta (Blue, M)', stock: 3,
+  storeSlug: 'sample-store', storeName: 'Sample Store', planName: 'Growth', method: 'Easypaisa', reference: 'TX12345', ownerEmail: 'owner@example.com',
+  storefrontUrl: 'https://sample-store.storekholo.pk', reviewUrl: '#', dashboardUrl: '#', billingUrl: '#', periodEnd: '31 January 2027',
+  note: 'The amount did not match the plan price.', reason: 'Your plan has ended.',
+  nextStep: 'Choose how to pay for your plan and upload the receipt. We open your store as soon as we verify it.',
+  domain: 'www.example.pk', domainUrl: '#',
+  itemsTable: itemsTable([
+    { title: 'Lawn kurta', variantTitle: 'Blue / M', quantity: 2, total: 'Rs 5,000' },
+    { title: 'Embroidered dupatta', variantTitle: null, quantity: 1, total: 'Rs 2,200' },
+  ]),
+  summaryTable: summaryTable([
+    { label: 'Subtotal', value: 'Rs 7,200' },
+    { label: 'Shipping · Standard delivery', value: 'Rs 250' },
+    { label: 'Total', value: 'Rs 7,450', total: true },
+  ]),
+  shippingAddress: addressBlock({ fullName: 'Ayesha Khan', line1: 'House 12, Street 4, Gulberg III', city: 'Lahore', postalCode: '54000', country: 'Pakistan', phone: '+92 300 1234567' }),
+  progress: orderProgress('confirmed'),
 };
+
+const SAMPLE_STATUS: Record<string, string> = { order_shipped: 'shipped', order_confirmation: 'pending', payment_confirmation: 'confirmed' };
+
+function samplePayload(key: string) {
+  const status = SAMPLE_STATUS[key] ?? 'confirmed';
+  return { ...SAMPLE_PAYLOAD, progress: orderProgress(status) };
+}
 
 @ApiTags('store')
 @Public()
@@ -126,25 +163,59 @@ export class AdminContentController {
 
   @Get('email-templates/:key/preview')
   async preview(@CurrentStore() store: StoreContext, @Param('key') key: string) {
-    const { subject, html } = await this.email.render(key, SAMPLE_PAYLOAD, store.id);
+    const { subject, html } = await this.email.render(key, samplePayload(key), store.id);
     return { subject, html };
   }
 
   @Post('email-templates/:key/test')
   @AdminOnly()
-  async test(@CurrentStore() store: StoreContext, @Param('key') key: string, @Body() dto: TestEmailDto) {
-    const { subject, html, fromName } = await this.email.render(key, SAMPLE_PAYLOAD, store.id);
-    const messageId = await this.brevo.send({ to: { email: dto.to }, subject: `[Test] ${subject}`, html, fromName });
-    return { sent: true, messageId, delivery: this.brevo.enabled ? 'brevo' : 'log-only' };
+  test(@CurrentStore() store: StoreContext, @Param('key') key: string, @Body() dto: TestEmailDto) {
+    return this.email.sendTest(dto.to, store.id, key, samplePayload(key));
   }
 
   @Get('email-outbox')
-  outbox(@CurrentStore() store: StoreContext, @Query() query: PageQueryDto) {
-    const limit = Math.min(query.pageSize ?? 50, 100);
-    return this.db.many(
-      `select id, to_email, template_key, status, attempts, last_error, send_after, sent_at, created_at from email_outbox where store_id = $2 order by created_at desc limit $1`,
-      [limit, store.id],
+  outbox(@CurrentStore() store: StoreContext, @Query() query: OutboxQueryDto) {
+    return this.email.outbox(query, store.id);
+  }
+
+  @Post('email-outbox/:id/retry')
+  @AdminOnly()
+  async retryEmail(@CurrentStore() store: StoreContext, @Param('id', ParseUUIDPipe) id: string) {
+    await this.email.retry(id, store.id);
+    return { ok: true };
+  }
+
+  @Get('setup')
+  async setup(@CurrentStore() store: StoreContext) {
+    const row = await this.db.one<Record<string, any>>(
+      `select s.status::text as status, s.slug::text as slug, s.custom_domain::text as custom_domain, s.domain_status::text as domain_status,
+         (select count(*)::int from products where store_id = s.id and status = 'active') as active_products,
+         (select count(*)::int from products where store_id = s.id) as products,
+         (select count(*)::int from shipping_methods where store_id = s.id and is_active and (updated_at > created_at + interval '1 second' or rate > 0)) as shipping_reviewed,
+         (select count(*)::int from shipping_methods where store_id = s.id) as shipping_methods,
+         (select count(*)::int from orders where store_id = s.id) as orders,
+         (select count(*)::int from categories where store_id = s.id) as categories
+       from stores s where s.id = $1`,
+      [store.id],
     );
+    const info = (await this.settings.store(store.id)) as Record<string, any>;
+    const branded = Boolean(info.logoUrl || info.primaryColor);
+    const steps = [
+      { id: 'plan', done: row.status === 'active', title: 'Open your store', body: row.status === 'pending_review' ? 'We are checking your payment receipt. This usually takes a few hours.' : 'Pay for your plan and upload the receipt. We open your store after checking it.', to: '/admin/billing', action: row.status === 'pending_review' ? 'View payment' : 'Pay for plan' },
+      { id: 'branding', done: branded, title: 'Add your logo and colour', body: 'Upload your logo and pick a colour so the store, invoices and emails look like your brand.', to: '/admin/settings?tab=branding', action: 'Open branding' },
+      { id: 'category', done: row.categories > 0, title: 'Create a category', body: 'Group products into shelves like Women, Men or Kids so shoppers find things fast.', to: '/admin/categories', action: 'Add category' },
+      { id: 'product', done: row.active_products > 0, title: 'Add your first product', body: row.products > 0 ? 'You have a draft. Set its status to Active so shoppers can buy it.' : 'Add a photo, price and stock. Use sizes or colours if the product comes in options.', to: '/admin/products/new', action: row.products > 0 ? 'Review products' : 'Add product' },
+      { id: 'shipping', done: row.shipping_reviewed > 0, title: 'Set your delivery charges', body: 'We added “Standard delivery” for free. Set your real rate, for example Rs 250, and a free-delivery amount if you like.', to: '/admin/shipping', action: 'Set delivery' },
+      { id: 'order', done: row.orders > 0, title: 'Get your first order', body: 'Share your store link on WhatsApp, Instagram and Facebook. You get an email for every order.', to: '/admin/orders', action: 'View orders' },
+    ];
+    return { steps, done: steps.filter((s) => s.done).length, total: steps.length, slug: row.slug };
+  }
+
+  @Get('email-status')
+  async emailStatus() {
+    const status = await this.email.status();
+    const sending = status.workerEnabled && status.provider === 'brevo';
+    return { sending, problems: sending ? [] : ['Emails are not being delivered right now because the platform email service is not set up yet. The platform team can see this in their dashboard.'] };
   }
 
   @Post('media')
@@ -212,9 +283,54 @@ export class PlatformEmailController {
 
   @Get(':key/preview')
   async preview(@Param('key') key: string) {
-    return this.email.render(key, SAMPLE_PAYLOAD, null);
+    return this.email.render(key, samplePayload(key), null);
+  }
+
+  @Post(':key/preview')
+  async previewDraft(@Param('key') key: string, @Body() dto: DraftDto) {
+    const { subject, html } = await this.email.render(key, samplePayload(key), null, dto);
+    return { subject, html };
+  }
+
+  @Post(':key/test')
+  test(@Param('key') key: string, @Body() dto: TestEmailDto) {
+    return this.email.sendTest(dto.to, null, key, samplePayload(key), { subject: dto.subject, html: dto.html });
   }
 }
 
-@Module({ imports: [CatalogModule], controllers: [StoreController, AdminContentController, PlatformEmailController] })
+@ApiTags('platform:email')
+@ApiBearerAuth()
+@SuperAdminOnly()
+@Controller('platform/admin/email')
+export class PlatformEmailDeliveryController {
+  constructor(private readonly email: EmailService) {}
+
+  @Get('status')
+  status() {
+    return this.email.status();
+  }
+
+  @Get('outbox')
+  outbox(@Query() query: OutboxQueryDto) {
+    return this.email.outbox(query, null);
+  }
+
+  @Post('outbox/:id/retry')
+  async retry(@Param('id', ParseUUIDPipe) id: string) {
+    await this.email.retry(id, null);
+    return { ok: true };
+  }
+
+  @Post('process')
+  async process() {
+    return { processed: await this.email.processOutbox() };
+  }
+
+  @Post('test')
+  test(@Body() dto: TestEmailDto) {
+    return this.email.sendTest(dto.to, null, dto.template || 'order_confirmation', samplePayload(dto.template || 'order_confirmation'));
+  }
+}
+
+@Module({ imports: [CatalogModule], controllers: [StoreController, AdminContentController, PlatformEmailController, PlatformEmailDeliveryController] })
 export class ContentModule {}

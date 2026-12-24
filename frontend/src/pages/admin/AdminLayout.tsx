@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
+import { Link, Navigate, NavLink, useLocation, useNavigate } from 'react-router';
 import { Seo } from '@/components/Seo';
 import { Logo } from '@/components/ui/Display';
 import { EmptyState, PageLoader } from '@/components/ui/Feedback';
@@ -12,6 +12,7 @@ import { useStore } from '@/providers/StoreProvider';
 import { useAuth } from '@/providers/AuthProvider';
 import { useTheme } from '@/providers/ThemeProvider';
 import '@/styles/admin.css';
+import { AnimatedOutlet } from '@/components/Motion';
 
 interface NavItem {
   to: string;
@@ -162,7 +163,7 @@ export function AdminLayout() {
               {isAdmin && store.status !== 'pending_review' && <Link to="/admin/billing" className="btn btn-sm btn-accent">Go to billing</Link>}
             </div>
           )}
-          <Outlet />
+          <AnimatedOutlet />
         </main>
       </div>
     </div>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, NavLink, Outlet, useLocation } from 'react-router';
+import { Link, NavLink, useLocation } from 'react-router';
 import { track } from '@/lib/analytics';
 import { useAuth } from '@/providers/AuthProvider';
 import { useCart } from '@/providers/CartProvider';
@@ -13,6 +13,7 @@ import { Icon } from '../ui/Icon';
 import { Drawer } from '../ui/Overlay';
 import { CartDrawer } from './CartDrawer';
 import { SearchDialog } from './SearchDialog';
+import { AnimatedOutlet, useReveal } from '@/components/Motion';
 
 function Header({ onMenu, onSearch }: { onMenu: () => void; onSearch: () => void }) {
   const { settings, categoryTree, store } = useStore();
@@ -241,6 +242,7 @@ export function StoreLayout() {
 }
 
 function StoreShell() {
+  useReveal();
   const { banners } = useStore();
   const [menu, setMenu] = useState(false);
   const [search, setSearch] = useState(false);
@@ -274,7 +276,7 @@ function StoreShell() {
       )}
       <Header onMenu={() => setMenu(true)} onSearch={() => setSearch(true)} />
       <main id="main" tabIndex={-1}>
-        <Outlet />
+        <AnimatedOutlet />
       </main>
       <Footer />
       <CartDrawer />
