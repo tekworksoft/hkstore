@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { AuthUser } from '../../common/auth/auth.decorators';
 import { DatabaseService } from '../../common/database/database.service';
 import { AppConfig } from '../../config/app-config';
+import { StoreContext } from '../../common/store/store-context';
 import { CartIdentity, CartService } from '../cart/cart.service';
 import { SettingsService } from '../content/settings.service';
 import { EmailService } from '../email/email.service';
@@ -29,12 +30,13 @@ export class CheckoutService {
     private readonly config: AppConfig,
   ) {}
 
-  async options() {
+  async options(store: StoreContext) {
     const methods = await this.db.many(
-      `select id, name, description, rate, free_over, min_days, max_days, countries from shipping_methods where is_active order by sort_order, rate`,
+      `select id, name, description, rate, free_over, min_days, max_days, countries from shipping_methods where is_active and store_id = $1 order by sort_order, rate`,
+      [store.id],
     );
-    const checkout = await this.settings.get<{ guestCheckout?: boolean }>('checkout');
-    return { shippingMethods: methods, paymentProviders: this.gateways.options(), guestCheckout: checkout.guestCheckout !== false, currency: this.config.env.STORE_CURRENCY };
+    const checkout = await this.settings.get<{ guestCheckout?: boolean }>(store.id, 'checkout');
+    return { shippingMethods: methods, paymentProviders: this.gateways.options(), guestCheckout: checkout.guestCheckout !== false, currency: store.currency };
   }
 
   quote(identity: CartIdentity, dto: QuoteDto) {
@@ -42,7 +44,7 @@ export class CheckoutService {
   }
 
   async placeOrder(identity: CartIdentity, dto: PlaceOrderDto) {
-    const checkoutSettings = await this.settings.get<{ guestCheckout?: boolean }>('checkout');
+    const checkoutSettings = await this.settings.get<{ guestCheckout?: boolean }>(identity.store.id, 'checkout');
     if (!identity.user && checkoutSettings.guestCheckout === false) throw new ForbiddenException('Please sign in to check out.');
     const gateway = this.gateways.get(dto.paymentProvider);
     const cart = await this.carts.find(identity);
@@ -56,6 +58,7 @@ export class CheckoutService {
 
       const quote = await this.pricing.quote(
         {
+          storeId: identity.store.id,
           lines: items.map((i) => ({ variantId: i.variant_id, quantity: i.quantity })),
           discountCode: cart.discount_code,
           shippingMethodId: dto.shippingMethodId,
@@ -65,7 +68,7 @@ export class CheckoutService {
           email,
           lock: true,
         },
-        this.config.env.STORE_CURRENCY,
+        identity.store.currency,
         tx,
       );
       if (quote.issues.length || quote.lines.length !== items.length) {
@@ -86,13 +89,14 @@ export class CheckoutService {
       }
 
       const order = await tx.one(
-        `insert into orders (user_id, email, currency, subtotal, discount_total, shipping_total, tax_total, total, discount_id, discount_code,
+        `insert into orders (store_id, user_id, email, currency, subtotal, discount_total, shipping_total, tax_total, total, discount_id, discount_code,
            shipping_method_id, shipping_method_name, shipping_address, billing_address, payment_provider, payment_status, notes)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'pending', $16) returning *`,
+         values ($17, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'pending', $16) returning *`,
         [
           identity.user?.id ?? null, email, quote.currency, quote.subtotal, quote.discountTotal, quote.shippingTotal, quote.taxTotal, quote.total,
           quote.discount?.id ?? null, quote.discount?.valid ? quote.discount.code : null, quote.shippingMethod.id, quote.shippingMethod.name,
           JSON.stringify(dto.shippingAddress), JSON.stringify(dto.billingAddress ?? dto.shippingAddress), gateway.id, dto.notes ?? null,
+          identity.store.id,
         ],
       );
 
@@ -122,25 +126,26 @@ export class CheckoutService {
       }
 
       const payload = await this.orders.emailPayload(order, tx);
-      await this.email.enqueue('order_confirmation', { email, name: dto.shippingAddress.fullName }, payload, tx);
-      await this.email.notifyAdmins('admin_new_order', payload, tx);
-      await this.notifications.notify({ audience: 'admin', type: 'new_order', title: `New order #${order.number}`, body: `${email} · ${payload.total}`, link: `/admin/orders/${order.id}` }, tx);
-      await this.notifications.notify({ userId: identity.user?.id, type: 'order', title: `Order #${order.number} received`, link: `/account/orders/${order.id}` }, tx);
+      const storeId = identity.store.id;
+      await this.email.enqueue('order_confirmation', { email, name: dto.shippingAddress.fullName }, payload, tx, storeId);
+      await this.email.notifyStoreAdmins(storeId, 'admin_new_order', payload, tx);
+      await this.notifications.notify({ storeId, audience: 'admin', type: 'new_order', title: `New order #${order.number}`, body: `${email} · ${payload.total}`, link: `orders/${order.id}` }, tx);
+      await this.notifications.notify({ storeId, userId: identity.user?.id, type: 'order', title: `Order #${order.number} received`, link: `/account/orders/${order.id}` }, tx);
       return order;
     });
 
     return this.startPayment(order);
   }
 
-  async retryPayment(accessToken: string) {
-    const order = await this.db.one(`select * from orders where access_token = $1`, [accessToken], 'Order');
+  async retryPayment(store: StoreContext, accessToken: string) {
+    const order = await this.db.one(`select * from orders where access_token = $1 and store_id = $2`, [accessToken, store.id], 'Order');
     if (order.status !== 'pending' || order.payment_status !== 'pending') throw new ConflictException('This order no longer needs payment.');
     return this.startPayment(order);
   }
 
   private async startPayment(order: Record<string, any>) {
     const gateway = this.gateways.get(order.payment_provider);
-    const site = this.config.env.SITE_URL;
+    const site = await this.orders.storeUrl(order.store_id);
     try {
       const session = await gateway.createSession(
         { id: order.id, number: order.number, email: order.email, total: order.total, currency: order.currency, accessToken: order.access_token },

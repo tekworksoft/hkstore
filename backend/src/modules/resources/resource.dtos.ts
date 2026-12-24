@@ -92,3 +92,18 @@ export class CustomerGroupDto {
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(100) discountPercent?: number;
 }
 export class UpdateCustomerGroupDto extends PartialType(CustomerGroupDto) {}
+
+export class PlanDto {
+  @ApiProperty() @IsString() @Length(1, 60) name: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(300) description?: string;
+  @ApiProperty() @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) price: number;
+  @ApiPropertyOptional() @IsOptional() @IsString() @Length(3, 3) currency?: string;
+  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(1) @Max(3660) durationDays?: number;
+  @ApiPropertyOptional() @IsOptional() @ValidateIf((_, v) => v !== null) @IsInt() @Min(1) maxProducts?: number | null;
+  @ApiPropertyOptional() @IsOptional() @ValidateIf((_, v) => v !== null) @IsInt() @Min(0) maxStaff?: number | null;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() customDomain?: boolean;
+  @ApiPropertyOptional({ type: [String] }) @IsOptional() @IsArray() @IsString({ each: true }) @MaxLength(120, { each: true }) features?: string[];
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() isActive?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsInt() sortOrder?: number;
+}
+export class UpdatePlanDto extends PartialType(PlanDto) {}

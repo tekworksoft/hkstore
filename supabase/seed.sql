@@ -2,6 +2,18 @@ create schema if not exists store;
 create schema if not exists extensions;
 set search_path to store, public, extensions;
 
+do $$
+declare
+  default_store uuid := (select id from store.stores where slug = 'halkon');
+  t text;
+begin
+  foreach t in array array['store_settings', 'shipping_methods', 'tax_rates', 'discounts', 'categories', 'collections', 'products', 'product_variants', 'banners']
+  loop
+    execute format('alter table store.%I alter column store_id set default %L::uuid', t, default_store);
+  end loop;
+end;
+$$;
+
 insert into store.store_settings (key, value, is_public) values
 ('store', jsonb_build_object(
   'name', 'Halkon',
@@ -76,7 +88,7 @@ insert into store.store_settings (key, value, is_public) values
   'shipping', jsonb_build_object('title', 'Shipping policy', 'body', E'Orders are processed within 1–2 business days. Delivery estimates are shown at checkout for each shipping method.\n\nTracking details are emailed as soon as your order ships and are always available on the order tracking page.\n\nDuties and import taxes for international orders may be charged by the destination country.')
 ), true),
 ('checkout', jsonb_build_object('guestCheckout', true, 'lowStockAlertEmail', 'ops@hkstore.men'), false)
-on conflict (key) do nothing;
+on conflict (store_id, key) do nothing;
 
 insert into store.shipping_methods (name, description, rate, free_over, min_days, max_days, countries, sort_order) values
 ('Standard', 'Tracked delivery', 6.00, 150.00, 3, 7, '{}', 1),
@@ -90,7 +102,7 @@ on conflict do nothing;
 insert into store.discounts (code, description, type, value, min_subtotal, is_active) values
 ('WELCOME10', '10% off your first order', 'percentage', 10, 0, true),
 ('FREESHIP', 'Free shipping on any order', 'free_shipping', 0, 50, true)
-on conflict (code) do nothing;
+on conflict (store_id, code) do nothing;
 
 insert into store.email_templates (key, name, subject, html) values
 ('welcome', 'Welcome', 'Welcome to {{storeName}}', '<h1>Welcome, {{name}}.</h1><p>Your {{storeName}} account is ready. Save addresses, track orders and keep a wishlist of things worth keeping.</p><p><a class="btn" href="{{siteUrl}}/shop">Start browsing</a></p>'),
@@ -112,7 +124,7 @@ insert into store.categories (name, slug, description, sort_order) values
 ('Accessories', 'accessories', 'The details that carry the day.', 2),
 ('Grooming', 'grooming', 'Daily rituals, done properly.', 3),
 ('Home', 'home', 'Objects for the spaces you return to.', 4)
-on conflict (slug) do nothing;
+on conflict (store_id, slug) do nothing;
 
 insert into store.categories (name, slug, parent_id, sort_order)
 select v.name, v.slug, c.id, v.sort_order
@@ -125,13 +137,13 @@ from (values
   ('Watches', 'watches', 'accessories', 3)
 ) as v(name, slug, parent, sort_order)
 join store.categories c on c.slug = v.parent
-on conflict (slug) do nothing;
+on conflict (store_id, slug) do nothing;
 
 insert into store.collections (title, slug, description, is_featured, sort_order) values
 ('The Winter Edit', 'winter-edit', 'Warmth without bulk. Layers that work together.', true, 1),
 ('Everyday Carry', 'everyday-carry', 'What goes in the pocket, every single day.', true, 2),
 ('Gift Guide', 'gift-guide', 'Considered gifts that will actually be used.', true, 3)
-on conflict (slug) do nothing;
+on conflict (store_id, slug) do nothing;
 
 with data(title, slug, cat, brand, price, compare_at, featured, bestseller, tags, options, description, collections, sales) as (values
   ('Oxford Button-Down Shirt', 'oxford-button-down-shirt', 'shirts', 'Halkon', 89.00, null::numeric, true, true, array['cotton','shirt','essentials'], array['Size','Colour'], 'Woven from long-staple cotton oxford that softens with every wash. A relaxed collar roll, mother-of-pearl buttons and a back box pleat for ease.', array['winter-edit'], 140),
@@ -155,7 +167,7 @@ inserted as (
   insert into store.products (title, slug, category_id, brand, price, compare_at_price, is_featured, is_bestseller, tags, option_names, description, status, published_at, sales_count)
   select d.title, d.slug, c.id, d.brand, d.price, d.compare_at, d.featured, d.bestseller, d.tags, d.options, d.description, 'active', now() - (random() * interval '60 days'), d.sales
   from data d join store.categories c on c.slug = d.cat
-  on conflict (slug) do nothing
+  on conflict (store_id, slug) do nothing
   returning id, slug, option_names
 )
 insert into store.product_collections (product_id, collection_id)
@@ -193,8 +205,20 @@ select o.id,
 from opts o
 cross join lateral unnest(o.sizes) with ordinality as sz(s, si)
 cross join lateral unnest(o.colours) with ordinality as cl(c, ci)
-on conflict (sku) do nothing;
+on conflict (store_id, sku) do nothing;
 
 insert into store.banners (title, subtitle, link_url, cta_label, placement, sort_order) values
 ('Free shipping over $150', 'On every standard order, everywhere we ship.', '/policies/shipping', 'Learn more', 'announcement', 1)
 on conflict do nothing;
+
+
+do $$
+declare
+  t text;
+begin
+  foreach t in array array['store_settings', 'shipping_methods', 'tax_rates', 'discounts', 'categories', 'collections', 'products', 'product_variants', 'banners']
+  loop
+    execute format('alter table store.%I alter column store_id drop default', t);
+  end loop;
+end;
+$$;

@@ -5,6 +5,7 @@ import { Request } from 'express';
 import { AuthUser, CurrentUser, StaffOnly } from '../../common/auth/auth.decorators';
 import { PageQueryDto } from '../../common/http/pagination';
 import { clientIp } from '../../common/http/request-context';
+import { CurrentStore, StoreContext } from '../../common/store/store-context';
 import { CustomersService } from './customers.service';
 
 class CustomerQuery extends PageQueryDto {
@@ -28,17 +29,17 @@ export class AdminCustomersController {
   constructor(private readonly customers: CustomersService) {}
 
   @Get()
-  list(@Query() query: CustomerQuery) {
-    return this.customers.adminList(query);
+  list(@CurrentStore() store: StoreContext, @Query() query: CustomerQuery) {
+    return this.customers.adminList(store, query);
   }
 
   @Get(':id')
-  get(@Param('id', ParseUUIDPipe) id: string) {
-    return this.customers.adminDetail(id);
+  get(@CurrentStore() store: StoreContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.customers.adminDetail(store, id);
   }
 
   @Patch(':id')
-  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateCustomerDto, @CurrentUser() user: AuthUser, @Req() req: Request) {
-    return this.customers.adminUpdate(id, dto, user, clientIp(req));
+  update(@CurrentStore() store: StoreContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateCustomerDto, @CurrentUser() user: AuthUser, @Req() req: Request) {
+    return this.customers.adminUpdate(store, id, dto, user, clientIp(req));
   }
 }

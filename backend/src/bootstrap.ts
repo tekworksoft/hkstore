@@ -4,6 +4,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import compression from 'compression';
 import express from 'express';
 import helmet from 'helmet';
+import { join } from 'path';
 import { requestContext } from './common/http/request-context';
 import { AppConfig } from './config/app-config';
 import { LOCAL_UPLOAD_DIR } from './modules/media/storage.service';
@@ -26,10 +27,10 @@ export function configureApp(app: NestExpressApplication) {
   app.use(compression());
   app.useBodyParser('json', { limit: '1mb' });
   app.enableCors({
-    origin: env.CORS_ORIGINS.length ? env.CORS_ORIGINS : [env.SITE_URL],
+    origin: true,
     credentials: false,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['authorization', 'content-type', 'x-cart-token', 'x-request-id'],
+    allowedHeaders: ['authorization', 'content-type', 'x-cart-token', 'x-request-id', 'x-store-slug', 'x-store-host'],
     exposedHeaders: ['x-request-id', 'content-disposition'],
     maxAge: 600,
   });
@@ -37,7 +38,9 @@ export function configureApp(app: NestExpressApplication) {
   app.enableShutdownHooks();
 
   if (!config.isProduction) {
-    app.use('/uploads', express.static(LOCAL_UPLOAD_DIR, { maxAge: '7d', immutable: true, fallthrough: false }));
+    for (const bucket of ['product-media', 'store-media']) {
+      app.use(`/uploads/${bucket}`, express.static(join(LOCAL_UPLOAD_DIR, bucket), { maxAge: '7d', immutable: true, fallthrough: false }));
+    }
   }
 
   if (env.ENABLE_API_DOCS) {

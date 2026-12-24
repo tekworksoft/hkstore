@@ -1,8 +1,9 @@
-import { Body, Controller, Delete, Get, HttpCode, Injectable, Param, ParseUUIDPipe, Patch, Post, Query, Req, Type, ValidationPipe } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Injectable, Param, ParseUUIDPipe, Patch, Post, Query, Req, Type, ValidationPipe } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 import { AuditService } from '../audit/audit.service';
-import { AuthUser, CurrentUser, Role, Roles } from '../auth/auth.decorators';
+import { AuthUser, CurrentUser, Role, Roles, SuperAdminOnly } from '../auth/auth.decorators';
+import { OptionalStore, StoreContext } from '../store/store-context';
 import { DatabaseService } from '../database/database.service';
 import { ident, insertSql, pickColumns, QueryBuilder, updateSql } from '../database/sql';
 import { clientIp } from '../http/request-context';
@@ -23,7 +24,14 @@ export interface CrudConfig {
   select?: string;
   roles?: Exclude<Role, 'customer'>[];
   slugFrom?: string;
+  platform?: boolean;
 }
+
+const scopeOf = (config: CrudConfig, store?: StoreContext) => {
+  if (config.platform) return null;
+  if (!store) throw new BadRequestException('Choose a store first.');
+  return store.id;
+};
 
 const bodyPipe = (expectedType: Type<object>) =>
   new ValidationPipe({ expectedType, whitelist: true, forbidNonWhitelisted: true, transform: true });
@@ -35,8 +43,9 @@ export class CrudService {
     private readonly audit: AuditService,
   ) {}
 
-  async list(config: CrudConfig, query: PageQueryDto, raw: Record<string, unknown> = {}) {
+  async list(config: CrudConfig, storeId: string | null, query: PageQueryDto, raw: Record<string, unknown> = {}) {
     const qb = new QueryBuilder();
+    if (storeId) qb.where(`store_id = ?`, storeId);
     if (query.q && config.searchColumns?.length) {
       const term = `%${query.q}%`;
       qb.where(`(${config.searchColumns.map((c) => `${ident(c)}::text ilike ?`).join(' or ')})`, ...config.searchColumns.map(() => term));
@@ -55,28 +64,33 @@ export class CrudService {
     return toPage(rows, query);
   }
 
-  get(config: CrudConfig, id: string) {
-    return this.db.one(`select ${config.select ?? '*'} from ${ident(config.table)} where id = $1`, [id], config.entity);
+  get(config: CrudConfig, storeId: string | null, id: string) {
+    return this.db.one(
+      `select ${config.select ?? '*'} from ${ident(config.table)} where id = $1 and ($2::uuid is null or store_id = $2)`,
+      [id, storeId],
+      config.entity,
+    );
   }
 
-  async create(config: CrudConfig, dto: object, actor: AuthUser, ip: string | null) {
+  async create(config: CrudConfig, storeId: string | null, dto: object, actor: AuthUser, ip: string | null) {
     const data = this.prepare(config, dto, true);
-    const row = await this.db.one(...insertSql(config.table, data));
-    await this.audit.log({ actorId: actor.id, action: 'create', entity: config.entity, entityId: row.id, data, ip });
+    const row = await this.db.one(...insertSql(config.table, storeId ? { ...data, store_id: storeId } : data));
+    await this.audit.log({ storeId, actorId: actor.id, action: 'create', entity: config.entity, entityId: row.id, data, ip });
     return row;
   }
 
-  async update(config: CrudConfig, id: string, dto: object, actor: AuthUser, ip: string | null) {
+  async update(config: CrudConfig, storeId: string | null, id: string, dto: object, actor: AuthUser, ip: string | null) {
+    await this.get(config, storeId, id);
     const data = this.prepare(config, dto, false);
     const [sql, params] = updateSql(config.table, id, data);
     const row = await this.db.one(sql, params, config.entity);
-    await this.audit.log({ actorId: actor.id, action: 'update', entity: config.entity, entityId: id, data, ip });
+    await this.audit.log({ storeId, actorId: actor.id, action: 'update', entity: config.entity, entityId: id, data, ip });
     return row;
   }
 
-  async remove(config: CrudConfig, id: string, actor: AuthUser, ip: string | null) {
-    await this.db.one(`delete from ${ident(config.table)} where id = $1 returning id`, [id], config.entity);
-    await this.audit.log({ actorId: actor.id, action: 'delete', entity: config.entity, entityId: id, ip });
+  async remove(config: CrudConfig, storeId: string | null, id: string, actor: AuthUser, ip: string | null) {
+    await this.db.one(`delete from ${ident(config.table)} where id = $1 and ($2::uuid is null or store_id = $2) returning id`, [id, storeId], config.entity);
+    await this.audit.log({ storeId, actorId: actor.id, action: 'delete', entity: config.entity, entityId: id, ip });
   }
 
   private prepare(config: CrudConfig, dto: object, creating: boolean) {
@@ -90,39 +104,41 @@ export class CrudService {
 }
 
 export function createCrudController(config: CrudConfig): Type<unknown> {
-  @ApiTags(`admin:${config.path}`)
+  const access = config.platform ? SuperAdminOnly() : Roles(...(config.roles ?? ['staff', 'admin']));
+
+  @ApiTags(`${config.platform ? 'platform' : 'admin'}:${config.path}`)
   @ApiBearerAuth()
-  @Roles(...(config.roles ?? ['staff', 'admin']))
-  @Controller(`admin/${config.path}`)
+  @access
+  @Controller(`${config.platform ? 'platform' : 'admin'}/${config.path}`)
   class GeneratedCrudController {
     constructor(readonly crud: CrudService) {}
 
     @Get()
-    list(@Query() query: PageQueryDto, @Req() req: Request) {
-      return this.crud.list(config, query, req.query as Record<string, unknown>);
+    list(@Query() query: PageQueryDto, @Req() req: Request, @OptionalStore() store?: StoreContext) {
+      return this.crud.list(config, scopeOf(config, store), query, req.query as Record<string, unknown>);
     }
 
     @Get(':id')
-    get(@Param('id', ParseUUIDPipe) id: string) {
-      return this.crud.get(config, id);
+    get(@Param('id', ParseUUIDPipe) id: string, @OptionalStore() store?: StoreContext) {
+      return this.crud.get(config, scopeOf(config, store), id);
     }
 
     @Post()
     @ApiBody({ type: config.createDto })
-    create(@Body(bodyPipe(config.createDto)) dto: object, @CurrentUser() user: AuthUser, @Req() req: Request) {
-      return this.crud.create(config, dto, user, clientIp(req));
+    create(@Body(bodyPipe(config.createDto)) dto: object, @CurrentUser() user: AuthUser, @Req() req: Request, @OptionalStore() store?: StoreContext) {
+      return this.crud.create(config, scopeOf(config, store), dto, user, clientIp(req));
     }
 
     @Patch(':id')
     @ApiBody({ type: config.updateDto })
-    update(@Param('id', ParseUUIDPipe) id: string, @Body(bodyPipe(config.updateDto)) dto: object, @CurrentUser() user: AuthUser, @Req() req: Request) {
-      return this.crud.update(config, id, dto, user, clientIp(req));
+    update(@Param('id', ParseUUIDPipe) id: string, @Body(bodyPipe(config.updateDto)) dto: object, @CurrentUser() user: AuthUser, @Req() req: Request, @OptionalStore() store?: StoreContext) {
+      return this.crud.update(config, scopeOf(config, store), id, dto, user, clientIp(req));
     }
 
     @Delete(':id')
     @HttpCode(204)
-    async remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser, @Req() req: Request) {
-      await this.crud.remove(config, id, user, clientIp(req));
+    async remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser, @Req() req: Request, @OptionalStore() store?: StoreContext) {
+      await this.crud.remove(config, scopeOf(config, store), id, user, clientIp(req));
     }
   }
 

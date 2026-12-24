@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Headers, Param, ParseUUIDPipe, Patch, Po
 import { ApiHeader, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import { IsInt, IsOptional, IsString, IsUUID, Length, Matches, Max, Min } from 'class-validator';
 import { AuthUser, CurrentUser, OptionalAuth } from '../../common/auth/auth.decorators';
+import { CurrentStore, RequiresOpenStore, StoreContext } from '../../common/store/store-context';
 import { CartService } from './cart.service';
 
 class AddItemDto {
@@ -28,48 +29,49 @@ export const CART_TOKEN_HEADER = 'x-cart-token';
 @ApiTags('cart')
 @ApiHeader({ name: CART_TOKEN_HEADER, required: false })
 @OptionalAuth()
+@RequiresOpenStore()
 @Controller('cart')
 export class CartController {
   constructor(private readonly carts: CartService) {}
 
   @Get()
-  view(@CurrentUser() user: AuthUser | undefined, @Headers(CART_TOKEN_HEADER) token: string | undefined, @Query() query: CartQuoteQuery) {
-    return this.carts.view({ user, token }, query);
+  view(@CurrentStore() store: StoreContext, @CurrentUser() user: AuthUser | undefined, @Headers(CART_TOKEN_HEADER) token: string | undefined, @Query() query: CartQuoteQuery) {
+    return this.carts.view({ store, user, token }, query);
   }
 
   @Post('items')
-  add(@CurrentUser() user: AuthUser | undefined, @Headers(CART_TOKEN_HEADER) token: string | undefined, @Body() dto: AddItemDto) {
-    return this.carts.addItem({ user, token }, dto.variantId, dto.quantity);
+  add(@CurrentStore() store: StoreContext, @CurrentUser() user: AuthUser | undefined, @Headers(CART_TOKEN_HEADER) token: string | undefined, @Body() dto: AddItemDto) {
+    return this.carts.addItem({ store, user, token }, dto.variantId, dto.quantity);
   }
 
   @Patch('items/:variantId')
   update(
-    @CurrentUser() user: AuthUser | undefined,
+    @CurrentStore() store: StoreContext, @CurrentUser() user: AuthUser | undefined,
     @Headers(CART_TOKEN_HEADER) token: string | undefined,
     @Param('variantId', ParseUUIDPipe) variantId: string,
     @Body() dto: SetQuantityDto,
   ) {
-    return this.carts.setQuantity({ user, token }, variantId, dto.quantity);
+    return this.carts.setQuantity({ store, user, token }, variantId, dto.quantity);
   }
 
   @Delete('items/:variantId')
-  remove(@CurrentUser() user: AuthUser | undefined, @Headers(CART_TOKEN_HEADER) token: string | undefined, @Param('variantId', ParseUUIDPipe) variantId: string) {
-    return this.carts.setQuantity({ user, token }, variantId, 0);
+  remove(@CurrentStore() store: StoreContext, @CurrentUser() user: AuthUser | undefined, @Headers(CART_TOKEN_HEADER) token: string | undefined, @Param('variantId', ParseUUIDPipe) variantId: string) {
+    return this.carts.setQuantity({ store, user, token }, variantId, 0);
   }
 
   @Put('discount')
-  applyDiscount(@CurrentUser() user: AuthUser | undefined, @Headers(CART_TOKEN_HEADER) token: string | undefined, @Body() dto: DiscountCodeDto) {
-    return this.carts.applyDiscount({ user, token }, dto.code);
+  applyDiscount(@CurrentStore() store: StoreContext, @CurrentUser() user: AuthUser | undefined, @Headers(CART_TOKEN_HEADER) token: string | undefined, @Body() dto: DiscountCodeDto) {
+    return this.carts.applyDiscount({ store, user, token }, dto.code);
   }
 
   @Delete('discount')
-  removeDiscount(@CurrentUser() user: AuthUser | undefined, @Headers(CART_TOKEN_HEADER) token: string | undefined) {
-    return this.carts.applyDiscount({ user, token }, null);
+  removeDiscount(@CurrentStore() store: StoreContext, @CurrentUser() user: AuthUser | undefined, @Headers(CART_TOKEN_HEADER) token: string | undefined) {
+    return this.carts.applyDiscount({ store, user, token }, null);
   }
 
   @Post('merge')
-  merge(@CurrentUser() user: AuthUser | undefined, @Headers(CART_TOKEN_HEADER) token: string | undefined) {
-    if (!user) return this.carts.view({ token });
-    return this.carts.merge(user, token ?? null);
+  merge(@CurrentStore() store: StoreContext, @CurrentUser() user: AuthUser | undefined, @Headers(CART_TOKEN_HEADER) token: string | undefined) {
+    if (!user) return this.carts.view({ store, token });
+    return this.carts.merge(store, user, token ?? null);
   }
 }

@@ -7,6 +7,7 @@ import { AuthUser, CurrentUser, OptionalAuth, StaffOnly } from '../../common/aut
 import { DatabaseService } from '../../common/database/database.service';
 import { QueryBuilder } from '../../common/database/sql';
 import { pageWindow, PageQueryDto, toPage } from '../../common/http/pagination';
+import { CurrentStore, StoreContext } from '../../common/store/store-context';
 import { EmailService } from '../email/email.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
@@ -42,25 +43,25 @@ export class SupportService {
     private readonly notifications: NotificationsService,
   ) {}
 
-  async create(dto: ContactDto, user?: AuthUser) {
+  async create(storeId: string, dto: ContactDto, user?: AuthUser) {
     if (dto.website) return { received: true };
     return this.db.transaction(async (tx) => {
-      const order = dto.orderNumber ? await tx.maybeOne(`select id from orders where number = $1 and email = $2`, [dto.orderNumber, dto.email]) : null;
+      const order = dto.orderNumber ? await tx.maybeOne(`select id from orders where number = $1 and email = $2 and store_id = $3`, [dto.orderNumber, dto.email, storeId]) : null;
       const ticket = await tx.one(
-        `insert into support_tickets (user_id, order_id, name, email, subject) values ($1, $2, $3, $4, $5) returning id`,
-        [user?.id ?? null, order?.id ?? null, dto.name, user?.email ?? dto.email, dto.subject],
+        `insert into support_tickets (store_id, user_id, order_id, name, email, subject) values ($6, $1, $2, $3, $4, $5) returning id`,
+        [user?.id ?? null, order?.id ?? null, dto.name, user?.email ?? dto.email, dto.subject, storeId],
       );
       await tx.exec(`insert into support_messages (ticket_id, author_id, body) values ($1, $2, $3)`, [ticket.id, user?.id ?? null, dto.message]);
       const payload = { name: dto.name, email: dto.email, subject: dto.subject, message: dto.message };
-      await this.email.enqueue('support_received', { email: dto.email, name: dto.name }, payload, tx);
-      await this.email.notifyAdmins('admin_support', payload, tx);
-      await this.notifications.notify({ audience: 'admin', type: 'support', title: `Support: ${dto.subject}`, body: dto.email, link: `/admin/support/${ticket.id}` }, tx);
+      await this.email.enqueue('support_received', { email: dto.email, name: dto.name }, payload, tx, storeId);
+      await this.email.notifyStoreAdmins(storeId, 'admin_support', payload, tx);
+      await this.notifications.notify({ storeId, audience: 'admin', type: 'support', title: `Support: ${dto.subject}`, body: dto.email, link: `support/${ticket.id}` }, tx);
       return { received: true, id: ticket.id };
     });
   }
 
-  async list(query: TicketQuery, userId?: string) {
-    const qb = new QueryBuilder();
+  async list(storeId: string, query: TicketQuery, userId?: string) {
+    const qb = new QueryBuilder().where(`t.store_id = ?`, storeId);
     qb.whereIf(query.status, `t.status = ?::ticket_status`);
     qb.whereIf(userId, `t.user_id = ?`);
     if (query.q) qb.where(`(t.subject ilike ? or t.email ilike ? or t.name ilike ?)`, `%${query.q}%`, `%${query.q}%`, `%${query.q}%`);
@@ -77,10 +78,11 @@ export class SupportService {
     return toPage(rows, query);
   }
 
-  async detail(id: string, userId?: string) {
+  async detail(storeId: string, id: string, userId?: string) {
     const ticket = await this.db.one(
-      `select t.*, o.number as order_number from support_tickets t left join orders o on o.id = t.order_id where t.id = $1 and ($2::uuid is null or t.user_id = $2)`,
-      [id, userId ?? null],
+      `select t.*, o.number as order_number from support_tickets t left join orders o on o.id = t.order_id
+       where t.id = $1 and t.store_id = $3 and ($2::uuid is null or t.user_id = $2)`,
+      [id, userId ?? null, storeId],
       'Ticket',
     );
     const messages = await this.db.many(
@@ -91,20 +93,20 @@ export class SupportService {
     return { ...ticket, messages };
   }
 
-  async reply(id: string, dto: ReplyDto, actor: AuthUser) {
+  async reply(storeId: string, id: string, dto: ReplyDto, actor: AuthUser) {
     await this.db.transaction(async (tx) => {
-      const ticket = await tx.one(`select * from support_tickets where id = $1 for update`, [id], 'Ticket');
+      const ticket = await tx.one(`select * from support_tickets where id = $1 and store_id = $2 for update`, [id, storeId], 'Ticket');
       await tx.exec(`insert into support_messages (ticket_id, author_id, is_staff, body) values ($1, $2, true, $3)`, [id, actor.id, dto.message]);
       await tx.exec(`update support_tickets set status = $2::ticket_status where id = $1`, [id, dto.close ? 'closed' : 'pending']);
-      await this.email.enqueue('support_reply', { email: ticket.email, name: ticket.name }, { subject: ticket.subject, message: dto.message }, tx);
-      await this.notifications.notify({ userId: ticket.user_id, type: 'support', title: `Reply: ${ticket.subject}`, link: '/account/support' }, tx);
+      await this.email.enqueue('support_reply', { email: ticket.email, name: ticket.name }, { subject: ticket.subject, message: dto.message }, tx, storeId);
+      await this.notifications.notify({ storeId, userId: ticket.user_id, type: 'support', title: `Reply: ${ticket.subject}`, link: '/account/support' }, tx);
     });
-    return this.detail(id);
+    return this.detail(storeId, id);
   }
 
-  async setStatus(id: string, status: string) {
-    await this.db.one(`update support_tickets set status = $2::ticket_status where id = $1 returning id`, [id, status], 'Ticket');
-    return this.detail(id);
+  async setStatus(storeId: string, id: string, status: string) {
+    await this.db.one(`update support_tickets set status = $2::ticket_status where id = $1 and store_id = $3 returning id`, [id, status, storeId], 'Ticket');
+    return this.detail(storeId, id);
   }
 }
 
@@ -116,20 +118,20 @@ export class SupportController {
   @Post('tickets')
   @OptionalAuth()
   @Throttle({ default: { limit: 5, ttl: 600_000 } })
-  create(@Body() dto: ContactDto, @CurrentUser() user?: AuthUser) {
-    return this.support.create(dto, user);
+  create(@CurrentStore() store: StoreContext, @Body() dto: ContactDto, @CurrentUser() user?: AuthUser) {
+    return this.support.create(store.id, dto, user);
   }
 
   @Get('tickets')
   @ApiBearerAuth()
-  mine(@CurrentUser() user: AuthUser, @Query() query: TicketQuery) {
-    return this.support.list(query, user.id);
+  mine(@CurrentStore() store: StoreContext, @CurrentUser() user: AuthUser, @Query() query: TicketQuery) {
+    return this.support.list(store.id, query, user.id);
   }
 
   @Get('tickets/:id')
   @ApiBearerAuth()
-  mineDetail(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.support.detail(id, user.id);
+  mineDetail(@CurrentStore() store: StoreContext, @CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.support.detail(store.id, id, user.id);
   }
 }
 
@@ -141,23 +143,23 @@ export class AdminSupportController {
   constructor(private readonly support: SupportService) {}
 
   @Get()
-  list(@Query() query: TicketQuery) {
-    return this.support.list(query);
+  list(@CurrentStore() store: StoreContext, @Query() query: TicketQuery) {
+    return this.support.list(store.id, query);
   }
 
   @Get(':id')
-  get(@Param('id', ParseUUIDPipe) id: string) {
-    return this.support.detail(id);
+  get(@CurrentStore() store: StoreContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.support.detail(store.id, id);
   }
 
   @Post(':id/reply')
-  reply(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ReplyDto, @CurrentUser() user: AuthUser) {
-    return this.support.reply(id, dto, user);
+  reply(@CurrentStore() store: StoreContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ReplyDto, @CurrentUser() user: AuthUser) {
+    return this.support.reply(store.id, id, dto, user);
   }
 
   @Patch(':id')
-  status(@Param('id', ParseUUIDPipe) id: string, @Body() dto: TicketStatusDto) {
-    return this.support.setStatus(id, dto.status);
+  status(@CurrentStore() store: StoreContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: TicketStatusDto) {
+    return this.support.setStatus(store.id, id, dto.status);
   }
 }
 

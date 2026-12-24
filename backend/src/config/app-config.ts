@@ -15,6 +15,12 @@ export const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().default(4000),
   SITE_URL: z.string().url(),
+  PLATFORM_ROOT_DOMAIN: z.string().min(1).default('localhost'),
+  STORE_URL_TEMPLATE: z.string().optional(),
+  PLATFORM_CNAME_TARGET: z.string().optional(),
+  CLOUDFLARE_API_TOKEN: z.string().optional(),
+  CLOUDFLARE_ZONE_ID: z.string().optional(),
+  STORE_GRACE_DAYS: z.coerce.number().int().min(0).default(3),
   API_URL: z.string().url(),
   ADMIN_URL: z.string().url().optional(),
   CORS_ORIGINS: list,
@@ -59,8 +65,26 @@ export class AppConfig {
     return this.env.NODE_ENV === 'production';
   }
 
+  get platformUrl() {
+    return this.env.SITE_URL.replace(/\/$/, '');
+  }
+
   get adminUrl() {
-    return this.env.ADMIN_URL ?? `${this.env.SITE_URL}/admin`;
+    return this.env.ADMIN_URL ?? `${this.platformUrl}/platform`;
+  }
+
+  dashboardUrl(slug: string) {
+    return `${this.platformUrl}/dashboard/${slug}`;
+  }
+
+  storeUrl(store: { slug: string; custom_domain?: string | null; domain_status?: string | null }) {
+    if (store.custom_domain && store.domain_status === 'active') return `https://${store.custom_domain}`;
+    const template = this.env.STORE_URL_TEMPLATE ?? (this.env.PLATFORM_ROOT_DOMAIN === 'localhost' ? 'http://{slug}.localhost:5173' : `https://{slug}.${this.env.PLATFORM_ROOT_DOMAIN}`);
+    return template.replace('{slug}', store.slug);
+  }
+
+  get cnameTarget() {
+    return this.env.PLATFORM_CNAME_TARGET ?? `stores.${this.env.PLATFORM_ROOT_DOMAIN}`;
   }
 
   get paymentProviders() {

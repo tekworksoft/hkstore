@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import { mkdir, rm, writeFile } from 'fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'fs/promises';
 import { dirname, join, normalize } from 'path';
 import sharp, { Metadata, Sharp } from 'sharp';
 import { AppConfig } from '../../config/app-config';
@@ -32,7 +32,7 @@ export class StorageService {
     return SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY ? { url: SUPABASE_URL.replace(/\/$/, ''), key: SUPABASE_SERVICE_ROLE_KEY } : null;
   }
 
-  async storeImage(bucket: 'product-media' | 'store-media', folder: string, file: { buffer: Buffer; mimetype: string; size: number }): Promise<StoredImage> {
+  async storeImage(bucket: 'product-media' | 'store-media' | 'payment-receipts', folder: string, file: { buffer: Buffer; mimetype: string; size: number }): Promise<StoredImage> {
     if (!ALLOWED_IMAGE_TYPES.includes(file.mimetype)) throw new BadRequestException('Only JPEG, PNG, WebP and AVIF images are allowed.');
     if (file.size > MAX_UPLOAD_BYTES) throw new BadRequestException('Images must be 8 MB or smaller.');
 
@@ -77,6 +77,16 @@ export class StorageService {
     } catch (error) {
       this.logger.warn(`Failed to remove ${storagePath}: ${(error as Error).message}`);
     }
+  }
+
+  async read(bucket: string, path: string): Promise<Buffer> {
+    const remote = this.remote;
+    if (!remote) return readFile(this.localPath(bucket, path));
+    const response = await fetch(`${remote.url}/storage/v1/object/${bucket}/${path}`, {
+      headers: { authorization: `Bearer ${remote.key}`, apikey: remote.key },
+    });
+    if (!response.ok) throw new BadRequestException('The file could not be loaded.');
+    return Buffer.from(await response.arrayBuffer());
   }
 
   publicUrl(bucket: string, path: string) {

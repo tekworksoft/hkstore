@@ -5,6 +5,7 @@ import { Public } from '../../common/auth/auth.decorators';
 import { DatabaseService } from '../../common/database/database.service';
 import { escapeXml } from '../../common/utils/text';
 import { AppConfig } from '../../config/app-config';
+import { CurrentStore, StoreContext } from '../../common/store/store-context';
 
 const STATIC_PATHS = ['/', '/shop', '/about', '/contact', '/faq', '/track', '/policies/privacy', '/policies/terms', '/policies/returns', '/policies/shipping'];
 
@@ -20,13 +21,14 @@ export class SeoController {
 
   @Get('sitemap.xml')
   @Header('Content-Type', 'application/xml; charset=utf-8')
-  @Header('Cache-Control', 'public, max-age=3600, s-maxage=3600')
-  async sitemap() {
-    const site = this.config.env.SITE_URL.replace(/\/$/, '');
+  @Header('Cache-Control', 'private, max-age=600')
+  async sitemap(@CurrentStore() store: StoreContext) {
+    const row = await this.db.one<{ slug: string; custom_domain: string | null; domain_status: string }>(`select slug::text as slug, custom_domain::text as custom_domain, domain_status from stores where id = $1`, [store.id]);
+    const site = this.config.storeUrl(row);
     const [products, categories, collections] = await Promise.all([
-      this.db.many(`select slug, updated_at from products where status = 'active' order by updated_at desc limit 45000`),
-      this.db.many(`select slug, updated_at from categories where is_active`),
-      this.db.many(`select slug, updated_at from collections where is_active`),
+      this.db.many(`select slug, updated_at from products where status = 'active' and store_id = $1 order by updated_at desc limit 45000`, [store.id]),
+      this.db.many(`select slug, updated_at from categories where is_active and store_id = $1`, [store.id]),
+      this.db.many(`select slug, updated_at from collections where is_active and store_id = $1`, [store.id]),
     ]);
     const entry = (path: string, lastmod?: Date, priority = '0.6') =>
       `<url><loc>${escapeXml(site + path)}</loc>${lastmod ? `<lastmod>${new Date(lastmod).toISOString()}</lastmod>` : ''}<priority>${priority}</priority></url>`;

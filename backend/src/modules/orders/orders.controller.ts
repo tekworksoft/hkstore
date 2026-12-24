@@ -7,6 +7,7 @@ import { Response } from 'express';
 import { AuthUser, CurrentUser, Public, StaffOnly } from '../../common/auth/auth.decorators';
 import { PageQueryDto } from '../../common/http/pagination';
 import { toCsv } from '../../common/utils/csv';
+import { CurrentStore, StoreContext } from '../../common/store/store-context';
 import { OrdersService, OrderStatus, STATUS_FLOW } from './orders.service';
 
 class TrackOrderDto {
@@ -56,15 +57,15 @@ export class PublicOrdersController {
   @Public()
   @Post('track')
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  track(@Body() dto: TrackOrderDto) {
-    return this.orders.track(dto.number, dto.email);
+  track(@CurrentStore() store: StoreContext, @Body() dto: TrackOrderDto) {
+    return this.orders.track(store.id, dto.number, dto.email);
   }
 
   @Public()
   @Get('by-token/:token')
   @Header('Cache-Control', 'no-store')
-  byToken(@Param('token') token: string) {
-    return this.orders.byAccessToken(token);
+  byToken(@CurrentStore() store: StoreContext, @Param('token') token: string) {
+    return this.orders.byAccessToken(store.id, token);
   }
 }
 
@@ -75,13 +76,13 @@ export class AccountOrdersController {
   constructor(private readonly orders: OrdersService) {}
 
   @Get()
-  list(@CurrentUser() user: AuthUser, @Query() query: PageQueryDto) {
-    return this.orders.customerOrders(user.id, query);
+  list(@CurrentStore() store: StoreContext, @CurrentUser() user: AuthUser, @Query() query: PageQueryDto) {
+    return this.orders.customerOrders(store.id, user.id, query);
   }
 
   @Get(':id')
-  get(@CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
-    return this.orders.forCustomer(user.id, id);
+  get(@CurrentStore() store: StoreContext, @CurrentUser() user: AuthUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.orders.forCustomer(store.id, user.id, id);
   }
 }
 
@@ -93,50 +94,53 @@ export class AdminOrdersController {
   constructor(private readonly orders: OrdersService) {}
 
   @Get()
-  list(@Query() query: AdminOrderQuery) {
-    return this.orders.adminList(query);
+  list(@CurrentStore() store: StoreContext, @Query() query: AdminOrderQuery) {
+    return this.orders.adminList(store.id, query);
   }
 
   @Get('export')
-  async export(@Query() query: AdminOrderQuery, @Res() res: Response) {
-    const rows = await this.orders.exportRows(query);
+  async export(@CurrentStore() store: StoreContext, @Query() query: AdminOrderQuery, @Res() res: Response) {
+    const rows = await this.orders.exportRows(store.id, query);
     res.setHeader('content-type', 'text/csv; charset=utf-8');
     res.setHeader('content-disposition', `attachment; filename="orders-${new Date().toISOString().slice(0, 10)}.csv"`);
     res.send(toCsv(rows.map((r) => ({ ...r, placed_at: new Date(r.placed_at).toISOString() }))));
   }
 
   @Get(':id')
-  get(@Param('id', ParseUUIDPipe) id: string) {
-    return this.orders.detail(id);
+  get(@CurrentStore() store: StoreContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.orders.detail(store.id, id);
   }
 
   @Patch(':id/status')
-  async transition(@Param('id', ParseUUIDPipe) id: string, @Body() dto: TransitionDto, @CurrentUser() user: AuthUser) {
+  async transition(@CurrentStore() store: StoreContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: TransitionDto, @CurrentUser() user: AuthUser) {
+    await this.orders.assertInStore(store.id, id);
     await this.orders.transition(id, dto.status, user.id, dto.note);
-    return this.orders.detail(id);
+    return this.orders.detail(store.id, id);
   }
 
   @Post(':id/ship')
-  async ship(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ShipDto, @CurrentUser() user: AuthUser) {
+  async ship(@CurrentStore() store: StoreContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ShipDto, @CurrentUser() user: AuthUser) {
+    await this.orders.assertInStore(store.id, id);
     await this.orders.ship(id, dto, user.id);
-    return this.orders.detail(id);
+    return this.orders.detail(store.id, id);
   }
 
   @Post(':id/mark-paid')
-  async markPaid(@Param('id', ParseUUIDPipe) id: string, @Body() dto: MarkPaidDto, @CurrentUser() user: AuthUser) {
-    const order = await this.orders.detail(id);
+  async markPaid(@CurrentStore() store: StoreContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: MarkPaidDto, @CurrentUser() user: AuthUser) {
+    const order = await this.orders.detail(store.id, id);
     await this.orders.markPaid(id, { provider: order.payment_provider, reference: dto.reference ?? null }, user.id);
-    return this.orders.detail(id);
+    return this.orders.detail(store.id, id);
   }
 
   @Post(':id/refunds')
-  async refund(@Param('id', ParseUUIDPipe) id: string, @Body() dto: RefundDto, @CurrentUser() user: AuthUser) {
+  async refund(@CurrentStore() store: StoreContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: RefundDto, @CurrentUser() user: AuthUser) {
+    await this.orders.assertInStore(store.id, id);
     await this.orders.refund(id, dto, user.id);
-    return this.orders.detail(id);
+    return this.orders.detail(store.id, id);
   }
 
   @Post(':id/notes')
-  note(@Param('id', ParseUUIDPipe) id: string, @Body() dto: NoteDto, @CurrentUser() user: AuthUser) {
-    return this.orders.addNote(id, dto.message, user.id, Boolean(dto.customerVisible));
+  note(@CurrentStore() store: StoreContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: NoteDto, @CurrentUser() user: AuthUser) {
+    return this.orders.addNote(store.id, id, dto.message, user.id, Boolean(dto.customerVisible));
   }
 }

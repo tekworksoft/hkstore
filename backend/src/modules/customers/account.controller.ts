@@ -3,6 +3,7 @@ import { ApiBearerAuth, ApiPropertyOptional, ApiTags, PartialType } from '@nestj
 import { IsArray, IsBoolean, IsOptional, IsString, IsUUID, Length, Matches, MaxLength } from 'class-validator';
 import { AuthUser, CurrentUser } from '../../common/auth/auth.decorators';
 import { PageQueryDto } from '../../common/http/pagination';
+import { CurrentStore, OptionalStore, StoreContext } from '../../common/store/store-context';
 import { AddressDto } from '../checkout/checkout.dto';
 import { NotificationsService } from '../notifications/notifications.service';
 import { CustomersService } from './customers.service';
@@ -34,13 +35,13 @@ export class AccountController {
   ) {}
 
   @Get('me')
-  me(@CurrentUser() user: AuthUser) {
-    return this.customers.me(user);
+  me(@CurrentUser() user: AuthUser, @OptionalStore() store?: StoreContext) {
+    return this.customers.me(user, store);
   }
 
   @Patch('me')
-  updateMe(@CurrentUser() user: AuthUser, @Body() dto: UpdateProfileDto) {
-    return this.customers.updateProfile(user, dto);
+  updateMe(@CurrentUser() user: AuthUser, @Body() dto: UpdateProfileDto, @OptionalStore() store?: StoreContext) {
+    return this.customers.updateProfile(user, dto, store);
   }
 
   @Get('addresses')
@@ -65,28 +66,28 @@ export class AccountController {
   }
 
   @Get('wishlist')
-  wishlist(@CurrentUser() user: AuthUser) {
-    return this.customers.wishlist(user.id);
+  wishlist(@CurrentStore() store: StoreContext, @CurrentUser() user: AuthUser) {
+    return this.customers.wishlist(store.id, user.id);
   }
 
   @Put('wishlist/:productId')
-  addWishlist(@CurrentUser() user: AuthUser, @Param('productId', ParseUUIDPipe) productId: string) {
-    return this.customers.toggleWishlist(user.id, productId, true);
+  addWishlist(@CurrentStore() store: StoreContext, @CurrentUser() user: AuthUser, @Param('productId', ParseUUIDPipe) productId: string) {
+    return this.customers.toggleWishlist(store.id, user.id, productId, true);
   }
 
   @Delete('wishlist/:productId')
-  removeWishlist(@CurrentUser() user: AuthUser, @Param('productId', ParseUUIDPipe) productId: string) {
-    return this.customers.toggleWishlist(user.id, productId, false);
+  removeWishlist(@CurrentStore() store: StoreContext, @CurrentUser() user: AuthUser, @Param('productId', ParseUUIDPipe) productId: string) {
+    return this.customers.toggleWishlist(store.id, user.id, productId, false);
   }
 
   @Get('notifications')
-  notificationsList(@CurrentUser() user: AuthUser, @Query() query: PageQueryDto) {
-    return this.notifications.listForUser(user.id, 'customer', query);
+  notificationsList(@CurrentStore() store: StoreContext, @CurrentUser() user: AuthUser, @Query() query: PageQueryDto) {
+    return this.notifications.list('customer', store.id, user.id, query);
   }
 
   @Post('notifications/read')
   @HttpCode(204)
-  async markRead(@CurrentUser() user: AuthUser, @Body() dto: MarkReadDto) {
-    await this.notifications.markRead(user.id, 'customer', dto.ids);
+  async markRead(@CurrentStore() store: StoreContext, @CurrentUser() user: AuthUser, @Body() dto: MarkReadDto) {
+    await this.notifications.markRead('customer', store.id, user.id, dto.ids);
   }
 }

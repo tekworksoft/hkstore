@@ -46,6 +46,8 @@ describe('Commerce flow (e2e)', () => {
   let app: NestExpressApplication;
   let db: DatabaseService;
   let http: ReturnType<typeof request>;
+  let raw: ReturnType<typeof request>;
+  let halkonId: string;
   let adminToken: string;
   let customerToken: string;
   let customerId: string;
@@ -53,7 +55,10 @@ describe('Commerce flow (e2e)', () => {
   const createUser = async (email: string, role = 'customer') => {
     const id = randomUUID();
     await db.exec(`insert into auth.users (id, email, raw_user_meta_data) values ($1, $2, $3)`, [id, email, JSON.stringify({ full_name: 'Test User' })]);
-    if (role !== 'customer') await db.exec(`update profiles set role = $2 where id = $1`, [id, role]);
+    if (role === 'super_admin') await db.exec(`update profiles set platform_role = 'super_admin' where id = $1`, [id]);
+    if (role === 'admin' || role === 'staff') {
+      await db.exec(`insert into store_members (store_id, user_id, role) values ($1, $2, $3)`, [halkonId, id, role === 'admin' ? 'owner' : 'staff']);
+    }
     return { id, token: await tokenFor(id, email) };
   };
 
@@ -64,7 +69,11 @@ describe('Commerce flow (e2e)', () => {
     configureApp(app);
     await app.init();
     db = app.get(DatabaseService);
-    http = request(app.getHttpServer());
+    raw = request(app.getHttpServer());
+    http = new Proxy(raw, {
+      get: (target, method: string) => (url: string) => (target as any)[method](url).set('x-store-slug', 'halkon'),
+    }) as ReturnType<typeof request>;
+    halkonId = (await db.one(`select id from stores where slug = 'halkon'`)).id;
     adminToken = (await createUser('admin@example.com', 'admin')).token;
     const customer = await createUser('customer@example.com');
     customerToken = customer.token;
@@ -357,7 +366,7 @@ describe('Commerce flow (e2e)', () => {
     expect(processed).toBeGreaterThan(5);
     const pending = await db.one(`select count(*)::int as count from email_outbox where status <> 'sent'`);
     expect(pending.count).toBe(0);
-    const rendered = await email.render('order_confirmation', { orderNumber: 1, total: '$1', orderUrl: 'x', itemsTable: '<table></table>' });
+    const rendered = await email.render('order_confirmation', { orderNumber: 1, total: '$1', orderUrl: 'x', itemsTable: '<table></table>' }, halkonId);
     expect(rendered.subject).toBe('Order #1 received');
     expect(rendered.html).toContain('Halkon');
   });

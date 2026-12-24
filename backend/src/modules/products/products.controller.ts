@@ -8,6 +8,7 @@ import { memoryStorage } from 'multer';
 import { AuthUser, CurrentUser, StaffOnly } from '../../common/auth/auth.decorators';
 import { clientIp } from '../../common/http/request-context';
 import { toCsv } from '../../common/utils/csv';
+import { CurrentStore, StoreContext } from '../../common/store/store-context';
 import { ALLOWED_IMAGE_TYPES, MAX_UPLOAD_BYTES } from '../media/storage.service';
 import { BulkProductDto, ImageMetaDto, ProductAdminQuery, ProductDto, ReorderImagesDto, UpdateProductDto } from './product.dto';
 import { EXPORT_COLUMNS, ProductsService } from './products.service';
@@ -27,18 +28,18 @@ const csvUpload = FileInterceptor('file', { storage: memoryStorage(), limits: { 
 export class ProductsController {
   constructor(private readonly products: ProductsService) {}
 
-  private actor(user: AuthUser, req: Request) {
-    return { id: user.id, ip: clientIp(req) };
+  private actor(store: StoreContext, user: AuthUser, req: Request) {
+    return { id: user.id, ip: clientIp(req), storeId: store.id };
   }
 
   @Get()
-  list(@Query() query: ProductAdminQuery) {
-    return this.products.list(query);
+  list(@CurrentStore() store: StoreContext, @Query() query: ProductAdminQuery) {
+    return this.products.list(store.id, query);
   }
 
   @Get('export')
-  async export(@Res() res: Response) {
-    const rows = await this.products.exportRows();
+  async export(@CurrentStore() store: StoreContext, @Res() res: Response) {
+    const rows = await this.products.exportRows(store.id);
     res.setHeader('content-type', 'text/csv; charset=utf-8');
     res.setHeader('content-disposition', `attachment; filename="products-${new Date().toISOString().slice(0, 10)}.csv"`);
     res.send(toCsv(rows, EXPORT_COLUMNS));
@@ -47,57 +48,57 @@ export class ProductsController {
   @Post('import')
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(csvUpload)
-  import(@UploadedFile() file: Express.Multer.File, @CurrentUser() user: AuthUser, @Req() req: Request) {
+  import(@UploadedFile() file: Express.Multer.File, @CurrentUser() user: AuthUser, @Req() req: Request, @CurrentStore() store: StoreContext) {
     if (!file) throw new BadRequestException('Attach a CSV file.');
-    return this.products.importCsv(file.buffer.toString('utf8'), this.actor(user, req));
+    return this.products.importCsv(file.buffer.toString('utf8'), this.actor(store, user, req));
   }
 
   @Post('bulk')
-  bulk(@Body() dto: BulkProductDto, @CurrentUser() user: AuthUser, @Req() req: Request) {
-    return this.products.bulk(dto, this.actor(user, req));
+  bulk(@Body() dto: BulkProductDto, @CurrentUser() user: AuthUser, @Req() req: Request, @CurrentStore() store: StoreContext) {
+    return this.products.bulk(dto, this.actor(store, user, req));
   }
 
   @Get(':id')
-  get(@Param('id', ParseUUIDPipe) id: string) {
-    return this.products.get(id);
+  get(@CurrentStore() store: StoreContext, @Param('id', ParseUUIDPipe) id: string) {
+    return this.products.get(store.id, id);
   }
 
   @Post()
-  create(@Body() dto: ProductDto, @CurrentUser() user: AuthUser, @Req() req: Request) {
-    return this.products.create(dto, this.actor(user, req));
+  create(@Body() dto: ProductDto, @CurrentUser() user: AuthUser, @Req() req: Request, @CurrentStore() store: StoreContext) {
+    return this.products.create(dto, this.actor(store, user, req));
   }
 
   @Patch(':id')
-  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateProductDto, @CurrentUser() user: AuthUser, @Req() req: Request) {
-    return this.products.update(id, dto, this.actor(user, req));
+  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateProductDto, @CurrentUser() user: AuthUser, @Req() req: Request, @CurrentStore() store: StoreContext) {
+    return this.products.update(id, dto, this.actor(store, user, req));
   }
 
   @Delete(':id')
-  remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser, @Req() req: Request) {
-    return this.products.remove(id, this.actor(user, req));
+  remove(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser, @Req() req: Request, @CurrentStore() store: StoreContext) {
+    return this.products.remove(id, this.actor(store, user, req));
   }
 
   @Post(':id/images')
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(imageUpload)
-  addImage(@Param('id', ParseUUIDPipe) id: string, @UploadedFile() file: Express.Multer.File, @Body('alt') alt: string, @CurrentUser() user: AuthUser, @Req() req: Request) {
+  addImage(@Param('id', ParseUUIDPipe) id: string, @UploadedFile() file: Express.Multer.File, @Body('alt') alt: string, @CurrentUser() user: AuthUser, @Req() req: Request, @CurrentStore() store: StoreContext) {
     if (!file) throw new BadRequestException('Attach an image file.');
-    return this.products.addImage(id, file, alt, this.actor(user, req));
+    return this.products.addImage(id, file, alt, this.actor(store, user, req));
   }
 
   @Put(':id/images/order')
-  reorder(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ReorderImagesDto) {
-    return this.products.reorderImages(id, dto.ids);
+  reorder(@CurrentStore() store: StoreContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ReorderImagesDto) {
+    return this.products.reorderImages(store.id, id, dto.ids);
   }
 
   @Patch(':id/images/:imageId')
-  updateImage(@Param('id', ParseUUIDPipe) id: string, @Param('imageId', ParseUUIDPipe) imageId: string, @Body() dto: ImageMetaDto) {
-    return this.products.updateImage(id, imageId, dto);
+  updateImage(@CurrentStore() store: StoreContext, @Param('id', ParseUUIDPipe) id: string, @Param('imageId', ParseUUIDPipe) imageId: string, @Body() dto: ImageMetaDto) {
+    return this.products.updateImage(store.id, id, imageId, dto);
   }
 
   @Delete(':id/images/:imageId')
   @HttpCode(204)
-  async removeImage(@Param('id', ParseUUIDPipe) id: string, @Param('imageId', ParseUUIDPipe) imageId: string, @CurrentUser() user: AuthUser, @Req() req: Request) {
-    await this.products.removeImage(id, imageId, this.actor(user, req));
+  async removeImage(@Param('id', ParseUUIDPipe) id: string, @Param('imageId', ParseUUIDPipe) imageId: string, @CurrentUser() user: AuthUser, @Req() req: Request, @CurrentStore() store: StoreContext) {
+    await this.products.removeImage(id, imageId, this.actor(store, user, req));
   }
 }

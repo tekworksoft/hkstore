@@ -60,24 +60,37 @@ export class OrdersService {
     private readonly config: AppConfig,
   ) {}
 
-  orderUrl(accessToken: string) {
-    return `${this.config.env.SITE_URL}/orders/${accessToken}`;
+  async storeRow(storeId: string, tx: Tx = this.db) {
+    return tx.one<{ slug: string; custom_domain: string | null; domain_status: string }>(
+      `select slug::text as slug, custom_domain::text as custom_domain, domain_status from stores where id = $1`,
+      [storeId],
+      'Store',
+    );
   }
 
-  async money(amount: number, currency: string) {
-    const store = await this.settings.store();
-    return formatMoney(amount, currency, store.locale);
+  async storeUrl(storeId: string, tx: Tx = this.db) {
+    return this.config.storeUrl(await this.storeRow(storeId, tx));
+  }
+
+  async money(storeId: string, amount: number, currency: string) {
+    const store = await this.settings.store(storeId);
+    return formatMoney(amount, currency, store.locale || 'en-US');
+  }
+
+  async assertInStore(storeId: string, orderId: string) {
+    await this.db.one(`select id from orders where id = $1 and store_id = $2`, [orderId, storeId], 'Order');
   }
 
   async emailPayload(order: Record<string, any>, tx: Tx = this.db) {
     const items = await tx.many(`select title, variant_title, quantity, total from order_items where order_id = $1`, [order.id]);
-    const formatted = await Promise.all(items.map(async (i) => ({ title: i.title, variantTitle: i.variant_title, quantity: i.quantity, total: await this.money(i.total, order.currency) })));
+    const formatted = await Promise.all(items.map(async (i) => ({ title: i.title, variantTitle: i.variant_title, quantity: i.quantity, total: await this.money(order.store_id, i.total, order.currency) })));
+    const store = await this.storeRow(order.store_id, tx);
     return {
       orderNumber: order.number,
-      total: await this.money(order.total, order.currency),
+      total: await this.money(order.store_id, order.total, order.currency),
       email: order.email,
-      orderUrl: this.orderUrl(order.access_token),
-      adminUrl: `${this.config.adminUrl}/orders/${order.id}`,
+      orderUrl: `${this.config.storeUrl(store)}/orders/${order.access_token}`,
+      adminUrl: `${this.config.dashboardUrl(store.slug)}/orders/${order.id}`,
       itemsTable: itemsTable(formatted),
     };
   }
@@ -88,10 +101,10 @@ export class OrdersService {
     ]);
   }
 
-  async detail(id: string): Promise<Record<string, any>> {
+  async detail(storeId: string, id: string): Promise<Record<string, any>> {
     const order: Record<string, any> = await this.db.one(
-      `select o.*, pr.full_name as customer_name from orders o left join profiles pr on pr.id = o.user_id where o.id = $1`,
-      [id],
+      `select o.*, pr.full_name as customer_name from orders o left join profiles pr on pr.id = o.user_id where o.id = $1 and o.store_id = $2`,
+      [id, storeId],
       'Order',
     );
     const [items, events, payments, refunds] = await Promise.all([
@@ -107,7 +120,7 @@ export class OrdersService {
     const order = await this.db.one(
       `select id, number, email, status, payment_status, fulfillment_status, currency, subtotal, discount_total, shipping_total, tax_total,
          total, refunded_total, discount_code, shipping_method_name, shipping_address, payment_provider, carrier, tracking_number, tracking_url,
-         access_token, placed_at, paid_at, shipped_at, delivered_at, cancelled_at
+         access_token, placed_at, paid_at, shipped_at, delivered_at, cancelled_at, store_id
        from orders where ${where}`,
       params,
       'Order',
@@ -116,38 +129,38 @@ export class OrdersService {
       this.db.many(`select id, product_id, title, variant_title, sku, image_url, unit_price, quantity, total from order_items where order_id = $1`, [order.id]),
       this.db.many(`select type, message, created_at from order_events where order_id = $1 and is_customer_visible order by created_at`, [order.id]),
     ]);
-    const { id, ...rest } = order;
+    const { id, store_id, ...rest } = order;
     return { ...rest, id, items, events };
   }
 
-  byAccessToken(token: string) {
+  byAccessToken(storeId: string, token: string) {
     if (!/^[a-f0-9]{48}$/.test(token)) throw new BadRequestException('Invalid order link');
-    return this.publicView('access_token = $1', [token]);
+    return this.publicView('access_token = $1 and store_id = $2', [token, storeId]);
   }
 
-  track(number: number, email: string) {
-    return this.publicView('number = $1 and email = $2', [number, email.trim()]);
+  track(storeId: string, number: number, email: string) {
+    return this.publicView('number = $1 and email = $2 and store_id = $3', [number, email.trim(), storeId]);
   }
 
-  forCustomer(userId: string, orderId: string) {
-    return this.publicView('id = $1 and user_id = $2', [orderId, userId]);
+  forCustomer(storeId: string, userId: string, orderId: string) {
+    return this.publicView('id = $1 and user_id = $2 and store_id = $3', [orderId, userId, storeId]);
   }
 
-  async customerOrders(userId: string, query: PageQueryDto) {
+  async customerOrders(storeId: string, userId: string, query: PageQueryDto) {
     const { limit, offset } = pageWindow(query);
     const rows = await this.db.many(
       `select o.id, o.number, o.status, o.payment_status, o.fulfillment_status, o.total, o.currency, o.placed_at, o.access_token,
          (select count(*)::int from order_items where order_id = o.id) as item_count,
          (select coalesce(jsonb_agg(image_url) filter (where image_url is not null), '[]') from (select image_url from order_items where order_id = o.id limit 3) i) as images,
          count(*) over() as total_count
-       from orders o where o.user_id = $1 order by o.placed_at desc limit $2 offset $3`,
-      [userId, limit, offset],
+       from orders o where o.user_id = $1 and o.store_id = $4 order by o.placed_at desc limit $2 offset $3`,
+      [userId, limit, offset, storeId],
     );
     return toPage(rows, query);
   }
 
-  private filterQuery(filters: OrderFilters) {
-    const qb = new QueryBuilder();
+  private filterQuery(storeId: string, filters: OrderFilters) {
+    const qb = new QueryBuilder().where(`o.store_id = ?`, storeId);
     qb.whereIf(filters.status, `o.status = ?::order_status`);
     qb.whereIf(filters.paymentStatus, `o.payment_status = ?::payment_status`);
     qb.whereIf(filters.fulfillmentStatus, `o.fulfillment_status = ?::fulfillment_status`);
@@ -161,8 +174,8 @@ export class OrdersService {
     return qb;
   }
 
-  async adminList(filters: OrderFilters) {
-    const qb = this.filterQuery(filters);
+  async adminList(storeId: string, filters: OrderFilters) {
+    const qb = this.filterQuery(storeId, filters);
     const { limit, offset } = pageWindow(filters);
     const rows = await this.db.many(
       `select o.id, o.number, o.email, o.status, o.payment_status, o.fulfillment_status, o.total, o.currency, o.placed_at, o.payment_provider,
@@ -177,8 +190,8 @@ export class OrdersService {
     return toPage(rows, filters);
   }
 
-  async exportRows(filters: OrderFilters) {
-    const qb = this.filterQuery(filters);
+  async exportRows(storeId: string, filters: OrderFilters) {
+    const qb = this.filterQuery(storeId, filters);
     return this.db.many(
       `select o.number, o.placed_at, o.email, o.shipping_address->>'fullName' as customer, o.status, o.payment_status, o.fulfillment_status,
          o.currency, o.subtotal, o.discount_total, o.shipping_total, o.tax_total, o.total, o.refunded_total, o.discount_code,
@@ -195,7 +208,7 @@ export class OrdersService {
       if (order.status === 'cancelled') {
         this.logger.warn(`Payment received for cancelled order ${order.number}; manual refund required`);
         await this.addEvent(tx, order.id, 'payment_after_cancel', 'Payment received after cancellation. Refund required.', actorId, false);
-        await this.notifications.notify({ audience: 'admin', type: 'payment_attention', title: `Order #${order.number} paid after cancellation`, link: `/admin/orders/${order.id}` }, tx);
+        await this.notifications.notify({ storeId: order.store_id, audience: 'admin', type: 'payment_attention', title: `Order #${order.number} paid after cancellation`, link: `orders/${order.id}` }, tx);
         return null;
       }
       const updatedPayments = await tx.exec(
@@ -215,11 +228,11 @@ export class OrdersService {
       );
       await this.addEvent(tx, order.id, 'payment_received', 'Payment received.', actorId);
       const payload = await this.emailPayload(updated, tx);
-      await this.email.enqueue('payment_confirmation', { email: updated.email }, payload, tx);
-      await this.notifications.notify({ userId: updated.user_id, type: 'order', title: `Payment received for order #${updated.number}`, link: `/account/orders/${updated.id}` }, tx);
+      await this.email.enqueue('payment_confirmation', { email: updated.email }, payload, tx, updated.store_id);
+      await this.notifications.notify({ storeId: updated.store_id, userId: updated.user_id, type: 'order', title: `Payment received for order #${updated.number}`, link: `/account/orders/${updated.id}` }, tx);
       return updated;
     });
-    if (result && actorId) await this.audit.log({ actorId, action: 'mark_paid', entity: 'Order', entityId: orderId });
+    if (result && actorId) await this.audit.log({ storeId: result.store_id, actorId, action: 'mark_paid', entity: 'Order', entityId: orderId });
     return result;
   }
 
@@ -235,7 +248,7 @@ export class OrdersService {
       );
       await this.releaseDiscount(tx, updated);
       await this.addEvent(tx, order.id, 'payment_failed', `Payment was not completed: ${reason}.`);
-      await this.email.enqueue('payment_failed', { email: updated.email }, await this.emailPayload(updated, tx), tx);
+      await this.email.enqueue('payment_failed', { email: updated.email }, await this.emailPayload(updated, tx), tx, updated.store_id);
       return updated;
     });
   }
@@ -257,7 +270,7 @@ export class OrdersService {
       await this.statusEmail(tx, updated, next, note);
       return updated;
     });
-    await this.audit.log({ actorId, action: `status_${next}`, entity: 'Order', entityId: orderId, data: { note } });
+    await this.audit.log({ storeId: updated.store_id, actorId, action: `status_${next}`, entity: 'Order', entityId: orderId, data: { note } });
     return updated;
   }
 
@@ -276,11 +289,11 @@ export class OrdersService {
       const payload = await this.emailPayload(updated, tx);
       await this.email.enqueue('order_shipped', { email: updated.email }, {
         ...payload, carrier: shipment.carrier, trackingNumber: shipment.trackingNumber, trackingUrl: shipment.trackingUrl || payload.orderUrl,
-      }, tx);
-      await this.notifications.notify({ userId: updated.user_id, type: 'order', title: `Order #${updated.number} has shipped`, link: `/account/orders/${updated.id}` }, tx);
+      }, tx, updated.store_id);
+      await this.notifications.notify({ storeId: updated.store_id, userId: updated.user_id, type: 'order', title: `Order #${updated.number} has shipped`, link: `/account/orders/${updated.id}` }, tx);
       return updated;
     });
-    await this.audit.log({ actorId, action: 'ship', entity: 'Order', entityId: orderId, data: shipment });
+    await this.audit.log({ storeId: updated.store_id, actorId, action: 'ship', entity: 'Order', entityId: orderId, data: shipment });
     return updated;
   }
 
@@ -300,11 +313,11 @@ export class OrdersService {
       await this.addEvent(tx, order.id, 'status_cancelled', reason?.trim() || STATUS_MESSAGES.cancelled, actorId);
       await this.statusEmail(tx, updated, 'cancelled', reason);
       if (updated.payment_status === 'paid') {
-        await this.notifications.notify({ audience: 'admin', type: 'refund_needed', title: `Refund needed for cancelled order #${updated.number}`, link: `/admin/orders/${updated.id}` }, tx);
+        await this.notifications.notify({ storeId: updated.store_id, audience: 'admin', type: 'refund_needed', title: `Refund needed for cancelled order #${updated.number}`, link: `orders/${updated.id}` }, tx);
       }
       return updated;
     });
-    if (actorId) await this.audit.log({ actorId, action: 'cancel', entity: 'Order', entityId: orderId, data: { reason } });
+    if (actorId) await this.audit.log({ storeId: updated.store_id, actorId, action: 'cancel', entity: 'Order', entityId: orderId, data: { reason } });
     return updated;
   }
 
@@ -334,19 +347,19 @@ export class OrdersService {
          where id = $1 returning *`,
         [order.id, refundedTotal, full ? 'refunded' : 'partially_refunded', full],
       );
-      const amount = await this.money(input.amount, order.currency);
+      const amount = await this.money(order.store_id, input.amount, order.currency);
       await this.addEvent(tx, order.id, 'refund', `Refund of ${amount} issued${input.reason ? `: ${input.reason}` : ''}.`, actorId);
-      await this.email.enqueue('refund_issued', { email: updated.email }, { ...(await this.emailPayload(updated, tx)), amount }, tx);
+      await this.email.enqueue('refund_issued', { email: updated.email }, { ...(await this.emailPayload(updated, tx)), amount }, tx, updated.store_id);
       return updated;
     });
-    await this.audit.log({ actorId, action: 'refund', entity: 'Order', entityId: orderId, data: input });
+    await this.audit.log({ storeId: updated.store_id, actorId, action: 'refund', entity: 'Order', entityId: orderId, data: input });
     return updated;
   }
 
-  async addNote(orderId: string, message: string, actorId: string, visible: boolean) {
-    await this.db.one(`select id from orders where id = $1`, [orderId], 'Order');
+  async addNote(storeId: string, orderId: string, message: string, actorId: string, visible: boolean) {
+    await this.assertInStore(storeId, orderId);
     await this.addEvent(this.db, orderId, 'note', message, actorId, visible);
-    return this.detail(orderId);
+    return this.detail(storeId, orderId);
   }
 
   async expireStalePayments(maxAgeMinutes = 90) {
@@ -383,7 +396,7 @@ export class OrdersService {
     const payload = await this.emailPayload(order, tx);
     await this.email.enqueue('order_status', { email: order.email }, {
       ...payload, statusLabel: STATUS_LABELS[status] ?? status, message: note?.trim() || STATUS_MESSAGES[status] || '',
-    }, tx);
-    await this.notifications.notify({ userId: order.user_id, type: 'order', title: `Order #${order.number} is ${STATUS_LABELS[status] ?? status}`, link: `/account/orders/${order.id}` }, tx);
+    }, tx, order.store_id);
+    await this.notifications.notify({ storeId: order.store_id, userId: order.user_id, type: 'order', title: `Order #${order.number} is ${STATUS_LABELS[status] ?? status}`, link: `/account/orders/${order.id}` }, tx);
   }
 }

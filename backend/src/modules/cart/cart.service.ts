@@ -1,11 +1,12 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { randomBytes } from 'crypto';
 import { AuthUser } from '../../common/auth/auth.decorators';
+import { StoreContext } from '../../common/store/store-context';
 import { DatabaseService } from '../../common/database/database.service';
-import { AppConfig } from '../../config/app-config';
 import { PricingService } from '../pricing/pricing.service';
 
 export interface CartIdentity {
+  store: StoreContext;
   user?: AuthUser;
   token?: string | null;
 }
@@ -23,7 +24,6 @@ export class CartService {
   constructor(
     private readonly db: DatabaseService,
     private readonly pricing: PricingService,
-    private readonly config: AppConfig,
   ) {}
 
   private normalizeToken(token?: string | null) {
@@ -31,18 +31,21 @@ export class CartService {
   }
 
   async find(identity: CartIdentity) {
-    if (identity.user) return this.db.maybeOne(`select * from carts where user_id = $1`, [identity.user.id]);
+    if (identity.user) return this.db.maybeOne(`select * from carts where user_id = $1 and store_id = $2`, [identity.user.id, identity.store.id]);
     const token = this.normalizeToken(identity.token);
-    return token ? this.db.maybeOne(`select * from carts where token = $1 and user_id is null`, [token]) : null;
+    return token ? this.db.maybeOne(`select * from carts where token = $1 and user_id is null and store_id = $2`, [token, identity.store.id]) : null;
   }
 
   async findOrCreate(identity: CartIdentity) {
     const existing = await this.find(identity);
     if (existing) return existing;
     if (identity.user) {
-      return this.db.one(`insert into carts (user_id) values ($1) on conflict (user_id) do update set updated_at = now() returning *`, [identity.user.id]);
+      return this.db.one(
+        `insert into carts (store_id, user_id) values ($1, $2) on conflict (store_id, user_id) do update set updated_at = now() returning *`,
+        [identity.store.id, identity.user.id],
+      );
     }
-    return this.db.one(`insert into carts (token) values ($1) returning *`, [randomBytes(24).toString('hex')]);
+    return this.db.one(`insert into carts (store_id, token) values ($1, $2) returning *`, [identity.store.id, randomBytes(24).toString('hex')]);
   }
 
   async view(identity: CartIdentity, options: QuoteOptions = {}) {
@@ -56,6 +59,7 @@ export class CartService {
       : [];
     const quote = await this.pricing.quote(
       {
+        storeId: identity.store.id,
         lines: items.map((i) => ({ variantId: i.variant_id, quantity: i.quantity })),
         discountCode: cart?.discount_code,
         userId: identity.user?.id,
@@ -64,7 +68,7 @@ export class CartService {
         region: options.region,
         shippingMethodId: options.shippingMethodId,
       },
-      this.config.env.STORE_CURRENCY,
+      identity.store.currency,
     );
     return { id: cart?.id ?? null, token: cart?.token ?? null, ...quote };
   }
@@ -72,8 +76,8 @@ export class CartService {
   async addItem(identity: CartIdentity, variantId: string, quantity: number) {
     const cart = await this.findOrCreate(identity);
     const variant = await this.db.one(
-      `select v.stock from product_variants v join products p on p.id = v.product_id where v.id = $1 and v.is_active and p.status = 'active'`,
-      [variantId],
+      `select v.stock from product_variants v join products p on p.id = v.product_id where v.id = $1 and v.is_active and p.status = 'active' and p.store_id = $2`,
+      [variantId, identity.store.id],
       'Product variant',
     );
     const current = await this.db.maybeOne<{ quantity: number }>(`select quantity from cart_items where cart_id = $1 and variant_id = $2`, [cart.id, variantId]);
@@ -94,7 +98,7 @@ export class CartService {
     if (quantity <= 0) {
       await this.db.exec(`delete from cart_items where cart_id = $1 and variant_id = $2`, [cart.id, variantId]);
     } else {
-      const { stock } = await this.db.one(`select stock from product_variants where id = $1`, [variantId], 'Product variant');
+      const { stock } = await this.db.one(`select stock from product_variants where id = $1 and store_id = $2`, [variantId, identity.store.id], 'Product variant');
       if (quantity > stock) throw new BadRequestException(stock > 0 ? `Only ${stock} available.` : 'This item is out of stock.');
       await this.db.exec(`update cart_items set quantity = $3 where cart_id = $1 and variant_id = $2`, [cart.id, variantId, quantity]);
     }
@@ -106,19 +110,19 @@ export class CartService {
     const cart = await this.findOrCreate(identity);
     if (code) {
       const view = await this.present(cart, identity);
-      const state = await this.pricing.validateDiscount(code, view.subtotal, identity.user?.id, identity.user?.email);
+      const state = await this.pricing.validateDiscount(identity.store.id, code, view.subtotal, identity.user?.id, identity.user?.email);
       if (!state.valid) throw new BadRequestException(state.message);
     }
     const updated = await this.db.one(`update carts set discount_code = $2 where id = $1 returning *`, [cart.id, code]);
     return this.present(updated, identity);
   }
 
-  async merge(user: AuthUser, guestToken: string | null) {
+  async merge(store: StoreContext, user: AuthUser, guestToken: string | null) {
     const token = this.normalizeToken(guestToken);
-    const userCart = await this.findOrCreate({ user });
+    const userCart = await this.findOrCreate({ store, user });
     if (token) {
       await this.db.transaction(async (tx) => {
-        const guest = await tx.maybeOne(`select * from carts where token = $1 and user_id is null for update`, [token]);
+        const guest = await tx.maybeOne(`select * from carts where token = $1 and user_id is null and store_id = $2 for update`, [token, store.id]);
         if (!guest) return;
         await tx.exec(
           `insert into cart_items (cart_id, variant_id, quantity)
@@ -130,7 +134,7 @@ export class CartService {
         await tx.exec(`delete from carts where id = $1`, [guest.id]);
       });
     }
-    return this.view({ user });
+    return this.view({ store, user });
   }
 
   async clear(cartId: string) {

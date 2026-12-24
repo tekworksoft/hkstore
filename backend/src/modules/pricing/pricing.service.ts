@@ -8,6 +8,7 @@ export interface QuoteLineInput {
 }
 
 export interface QuoteInput {
+  storeId: string;
   lines: QuoteLineInput[];
   discountCode?: string | null;
   shippingMethodId?: string | null;
@@ -72,10 +73,10 @@ export class PricingService {
     const pricedLines = lines.filter((l) => l.available).map((l) => ({ variantId: l.variantId, unitPrice: l.unitPrice, quantity: l.quantity }));
     const subtotal = pricedLines.reduce((s, l) => s + l.unitPrice * l.quantity, 0);
 
-    const groupDiscountPercent = await this.groupDiscount(input.userId, tx);
-    const discount = input.discountCode ? await this.validateDiscount(input.discountCode, subtotal, input.userId, input.email, tx) : null;
-    const tax = input.country ? await this.taxRate(input.country, input.region, tx) : null;
-    const methods = await this.shippingMethods(input.country, tx);
+    const groupDiscountPercent = await this.groupDiscount(input.storeId, input.userId, tx);
+    const discount = input.discountCode ? await this.validateDiscount(input.storeId, input.discountCode, subtotal, input.userId, input.email, tx) : null;
+    const tax = input.country ? await this.taxRate(input.storeId, input.country, input.region, tx) : null;
+    const methods = await this.shippingMethods(input.storeId, input.country, tx);
 
     const rule = discount?.valid ? (await tx.one(`select type, value from discounts where id = $1`, [discount.id])) as DiscountRule : null;
     const baseTotals = calculateTotals({ lines: pricedLines, groupDiscountPercent, discount: rule, tax });
@@ -111,10 +112,10 @@ export class PricingService {
          v.is_active and p.status = 'active' as sellable,
          (select url from product_images where product_id = p.id order by sort_order limit 1) as image
        from product_variants v join products p on p.id = v.product_id
-       where v.id = any($1::uuid[])
+       where v.id = any($1::uuid[]) and p.store_id = $2
        order by v.id
        ${input.lock ? 'for update of v' : ''}`,
-      [ids],
+      [ids, input.storeId],
     );
     const byId = new Map(rows.map((r) => [r.variant_id, r]));
     return input.lines.flatMap((line) => {
@@ -130,17 +131,17 @@ export class PricingService {
     });
   }
 
-  private async groupDiscount(userId: string | null | undefined, tx: Tx) {
+  private async groupDiscount(storeId: string, userId: string | null | undefined, tx: Tx) {
     if (!userId) return 0;
     const row = await tx.maybeOne<{ discount_percent: number }>(
-      `select g.discount_percent from profiles p join customer_groups g on g.id = p.group_id where p.id = $1`,
-      [userId],
+      `select g.discount_percent from store_customers c join customer_groups g on g.id = c.group_id where c.user_id = $1 and c.store_id = $2`,
+      [userId, storeId],
     );
     return row?.discount_percent ?? 0;
   }
 
-  async validateDiscount(code: string, subtotal: number, userId?: string | null, email?: string | null, tx: Tx = this.db): Promise<DiscountState> {
-    const d = await tx.maybeOne(`select * from discounts where code = $1`, [code.trim()]);
+  async validateDiscount(storeId: string, code: string, subtotal: number, userId?: string | null, email?: string | null, tx: Tx = this.db): Promise<DiscountState> {
+    const d = await tx.maybeOne(`select * from discounts where code = $1 and store_id = $2`, [code.trim(), storeId]);
     const invalid = (message: string): DiscountState => ({ code, valid: false, message });
     if (!d || !d.is_active) return invalid('This code is not valid.');
     const now = new Date();
@@ -159,22 +160,22 @@ export class PricingService {
     return { code: d.code, valid: true, message: d.description || label, id: d.id, type: d.type };
   }
 
-  private async taxRate(country: string, region: string | null | undefined, tx: Tx) {
+  private async taxRate(storeId: string, country: string, region: string | null | undefined, tx: Tx) {
     const row = await tx.maybeOne<{ rate: number; applies_to_shipping: boolean }>(
       `select rate, applies_to_shipping from tax_rates
-       where is_active and country = upper($1) and (region is null or lower(region) = lower($2))
+       where is_active and store_id = $3 and country = upper($1) and (region is null or lower(region) = lower($2))
        order by region is null limit 1`,
-      [country, region ?? ''],
+      [country, region ?? '', storeId],
     );
     return row ? { rate: row.rate, appliesToShipping: row.applies_to_shipping } : null;
   }
 
-  private shippingMethods(country: string | null | undefined, tx: Tx) {
+  private shippingMethods(storeId: string, country: string | null | undefined, tx: Tx) {
     return tx.many(
       `select id, name, description, rate, free_over, min_days, max_days from shipping_methods
-       where is_active and (cardinality(countries) = 0 or upper($1) = any(countries))
+       where is_active and store_id = $2 and (cardinality(countries) = 0 or upper($1) = any(countries))
        order by sort_order, rate`,
-      [country ?? ''],
+      [country ?? '', storeId],
     );
   }
 }

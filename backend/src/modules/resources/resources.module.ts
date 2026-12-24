@@ -53,8 +53,16 @@ export const RESOURCES: CrudConfig[] = [
     columns: ['name', 'description', 'discount_percent'],
     createDto: dto.CustomerGroupDto, updateDto: dto.UpdateCustomerGroupDto,
     searchColumns: ['name'],
-    select: `*, (select count(*)::int from profiles p where p.group_id = customer_groups.id) as member_count`,
+    select: `*, (select count(*)::int from store_customers c where c.group_id = customer_groups.id) as member_count`,
     ...common, defaultOrder: 'name asc',
+  },
+  {
+    path: 'plans', table: 'plans', entity: 'Plan', platform: true,
+    columns: ['name', 'description', 'price', 'currency', 'duration_days', 'max_products', 'max_staff', 'custom_domain', 'features', 'is_active', 'sort_order'],
+    createDto: dto.PlanDto, updateDto: dto.UpdatePlanDto,
+    searchColumns: ['name'],
+    select: `*, (select count(*)::int from stores s where s.plan_id = plans.id) as store_count`,
+    sortable: { name: 'name', price: 'price', sort: 'sort_order' }, defaultOrder: 'sort_order asc, price asc',
   },
 ];
 

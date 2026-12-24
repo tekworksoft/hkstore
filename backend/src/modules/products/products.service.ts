@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { AuditService } from '../../common/audit/audit.service';
 import { DatabaseService, Tx } from '../../common/database/database.service';
 import { insertSql, pickColumns, QueryBuilder, updateSql } from '../../common/database/sql';
@@ -23,6 +23,7 @@ export const EXPORT_COLUMNS = [
 interface Actor {
   id: string;
   ip: string | null;
+  storeId: string;
 }
 
 @Injectable()
@@ -34,8 +35,8 @@ export class ProductsService {
     private readonly storage: StorageService,
   ) {}
 
-  async list(query: ProductAdminQuery) {
-    const qb = new QueryBuilder();
+  async list(storeId: string, query: ProductAdminQuery) {
+    const qb = new QueryBuilder().where(`p.store_id = ?`, storeId);
     qb.whereIf(query.status, `p.status = ?::product_status`);
     qb.whereIf(query.categoryId, `p.category_id = ?`);
     qb.whereIf(query.collectionId, `exists (select 1 from product_collections pc where pc.product_id = p.id and pc.collection_id = ?)`);
@@ -57,8 +58,8 @@ export class ProductsService {
     return toPage(rows, query);
   }
 
-  async get(id: string) {
-    const product = await this.db.one(`select * from products where id = $1`, [id], 'Product');
+  async get(storeId: string, id: string) {
+    const product = await this.db.one(`select * from products where id = $1 and store_id = $2`, [id, storeId], 'Product');
     delete product.search;
     const [images, variants, collections] = await Promise.all([
       this.db.many(`select * from product_images where product_id = $1 order by sort_order`, [id]),
@@ -68,49 +69,75 @@ export class ProductsService {
     return { ...product, images, variants, collection_ids: collections.map((c) => c.collection_id) };
   }
 
+  private async assertCapacity(tx: Tx, storeId: string, adding = 1) {
+    const row = await tx.one<{ limit: number | null; count: number }>(
+      `select pl.max_products as limit, (select count(*)::int from products where store_id = s.id and status <> 'archived') as count
+       from stores s left join plans pl on pl.id = s.plan_id where s.id = $1`,
+      [storeId],
+    );
+    if (row.limit !== null && row.count + adding > row.limit) {
+      throw new ForbiddenException(`Your plan allows up to ${row.limit} products. Upgrade your plan to add more.`);
+    }
+  }
+
+  private async assertRefs(tx: Tx, storeId: string, dto: { categoryId?: string | null; collectionIds?: string[] }) {
+    if (dto.categoryId) await tx.one(`select id from categories where id = $1 and store_id = $2`, [dto.categoryId, storeId], 'Category');
+    if (dto.collectionIds?.length) {
+      const { count } = await tx.one<{ count: number }>(`select count(*)::int as count from collections where id = any($1::uuid[]) and store_id = $2`, [dto.collectionIds, storeId]);
+      if (count !== new Set(dto.collectionIds).size) throw new BadRequestException('One or more collections do not belong to this store.');
+    }
+  }
+
   async create(dto: ProductDto, actor: Actor) {
     const id = await this.db.transaction(async (tx) => {
-      const data = pickColumns({ ...dto, slug: slugify(dto.slug ?? dto.title) }, PRODUCT_COLUMNS);
+      await this.assertCapacity(tx, actor.storeId);
+      await this.assertRefs(tx, actor.storeId, dto);
+      const data: Record<string, unknown> = { ...pickColumns({ ...dto, slug: slugify(dto.slug ?? dto.title) }, PRODUCT_COLUMNS), store_id: actor.storeId };
       if (dto.status === 'active') data.published_at = new Date();
       const product = await tx.one(...insertSql('products', data, 'id, price'));
       const variants = dto.variants?.length ? dto.variants : [{ sku: `${slugify(dto.title).slice(0, 20).toUpperCase()}-${product.id.slice(0, 4).toUpperCase()}`, stock: 0 }];
-      await this.syncVariants(tx, product.id, variants, actor.id);
+      await this.syncVariants(tx, actor.storeId, product.id, variants, actor.id);
       if (dto.collectionIds) await this.syncCollections(tx, product.id, dto.collectionIds);
-      await this.audit.log({ actorId: actor.id, action: 'create', entity: 'Product', entityId: product.id, data: { title: dto.title }, ip: actor.ip }, tx);
+      await this.audit.log({ storeId: actor.storeId, actorId: actor.id, action: 'create', entity: 'Product', entityId: product.id, data: { title: dto.title }, ip: actor.ip }, tx);
       return product.id as string;
     });
-    return this.get(id);
+    return this.get(actor.storeId, id);
   }
 
   async update(id: string, dto: UpdateProductDto, actor: Actor) {
     await this.db.transaction(async (tx) => {
-      const current = await tx.one(`select status, published_at from products where id = $1 for update`, [id], 'Product');
+      const current = await tx.one(`select status, published_at from products where id = $1 and store_id = $2 for update`, [id, actor.storeId], 'Product');
+      await this.assertRefs(tx, actor.storeId, dto);
       const data = pickColumns({ ...dto, slug: dto.slug ? slugify(dto.slug) : undefined }, PRODUCT_COLUMNS);
       if (dto.status === 'active' && !current.published_at) data.published_at = new Date();
       await tx.one(...updateSql('products', id, data, 'id', 'id'));
-      if (dto.variants) await this.syncVariants(tx, id, dto.variants, actor.id);
+      if (dto.variants) await this.syncVariants(tx, actor.storeId, id, dto.variants, actor.id);
       if (dto.collectionIds) await this.syncCollections(tx, id, dto.collectionIds);
-      await this.audit.log({ actorId: actor.id, action: 'update', entity: 'Product', entityId: id, data: { fields: Object.keys(dto) }, ip: actor.ip }, tx);
+      await this.audit.log({ storeId: actor.storeId, actorId: actor.id, action: 'update', entity: 'Product', entityId: id, data: { fields: Object.keys(dto) }, ip: actor.ip }, tx);
     });
-    return this.get(id);
+    return this.get(actor.storeId, id);
   }
 
   async remove(id: string, actor: Actor) {
+    await this.db.one(`select id from products where id = $1 and store_id = $2`, [id, actor.storeId], 'Product');
     const images = await this.db.many(`select storage_path from product_images where product_id = $1 and storage_path is not null`, [id]);
     const referenced = await this.db.maybeOne(`select 1 from order_items where product_id = $1 limit 1`, [id]);
     if (referenced) {
       await this.db.exec(`update products set status = 'archived' where id = $1`, [id]);
-      await this.audit.log({ actorId: actor.id, action: 'archive', entity: 'Product', entityId: id, ip: actor.ip });
+      await this.audit.log({ storeId: actor.storeId, actorId: actor.id, action: 'archive', entity: 'Product', entityId: id, ip: actor.ip });
       return { archived: true };
     }
     await this.db.one(`delete from products where id = $1 returning id`, [id], 'Product');
     await Promise.all(images.map((i) => this.storage.removeImage('product-media', i.storage_path)));
-    await this.audit.log({ actorId: actor.id, action: 'delete', entity: 'Product', entityId: id, ip: actor.ip });
+    await this.audit.log({ storeId: actor.storeId, actorId: actor.id, action: 'delete', entity: 'Product', entityId: id, ip: actor.ip });
     return { deleted: true };
   }
 
   async bulk(dto: BulkProductDto, actor: Actor) {
-    const ids = dto.ids;
+    const owned = await this.db.many<{ id: string }>(`select id from products where id = any($1::uuid[]) and store_id = $2`, [dto.ids, actor.storeId]);
+    const ids = owned.map((r) => r.id);
+    if (dto.targetId && ['add_collection', 'remove_collection'].includes(dto.action)) await this.db.one(`select id from collections where id = $1 and store_id = $2`, [dto.targetId, actor.storeId], 'Collection');
+    if (dto.targetId && dto.action === 'set_category') await this.db.one(`select id from categories where id = $1 and store_id = $2`, [dto.targetId, actor.storeId], 'Category');
     const statements: Record<string, [string, unknown[]]> = {
       activate: [`update products set status = 'active', published_at = coalesce(published_at, now()) where id = any($1)`, [ids]],
       draft: [`update products set status = 'draft' where id = any($1)`, [ids]],
@@ -134,23 +161,24 @@ export class ProductsService {
       const [sql, params] = statements[dto.action];
       affected = await this.db.exec(sql, params);
     }
-    await this.audit.log({ actorId: actor.id, action: `bulk_${dto.action}`, entity: 'Product', data: { ids, targetId: dto.targetId }, ip: actor.ip });
+    await this.audit.log({ storeId: actor.storeId, actorId: actor.id, action: `bulk_${dto.action}`, entity: 'Product', data: { ids, targetId: dto.targetId }, ip: actor.ip });
     return { affected };
   }
 
   async addImage(productId: string, file: Express.Multer.File, alt: string | undefined, actor: Actor) {
-    const product = await this.db.one(`select id, title from products where id = $1`, [productId], 'Product');
-    const stored = await this.storage.storeImage('product-media', `products/${productId}`, file);
+    const product = await this.db.one(`select id, title from products where id = $1 and store_id = $2`, [productId, actor.storeId], 'Product');
+    const stored = await this.storage.storeImage('product-media', `stores/${actor.storeId}/products/${productId}`, file);
     const image = await this.db.one(
       `insert into product_images (product_id, url, storage_path, alt, width, height, sort_order)
        values ($1, $2, $3, $4, $5, $6, (select coalesce(max(sort_order) + 1, 0) from product_images where product_id = $1)) returning *`,
       [productId, stored.url, stored.storagePath, alt?.trim() || product.title, stored.width, stored.height],
     );
-    await this.audit.log({ actorId: actor.id, action: 'add_image', entity: 'Product', entityId: productId, ip: actor.ip });
+    await this.audit.log({ storeId: actor.storeId, actorId: actor.id, action: 'add_image', entity: 'Product', entityId: productId, ip: actor.ip });
     return image;
   }
 
-  async updateImage(productId: string, imageId: string, data: { alt?: string; sortOrder?: number }) {
+  async updateImage(storeId: string, productId: string, imageId: string, data: { alt?: string; sortOrder?: number }) {
+    await this.db.one(`select id from products where id = $1 and store_id = $2`, [productId, storeId], 'Product');
     return this.db.one(
       `update product_images set alt = coalesce($3, alt), sort_order = coalesce($4, sort_order) where id = $1 and product_id = $2 returning *`,
       [imageId, productId, data.alt ?? null, data.sortOrder ?? null],
@@ -158,7 +186,8 @@ export class ProductsService {
     );
   }
 
-  async reorderImages(productId: string, ids: string[]) {
+  async reorderImages(storeId: string, productId: string, ids: string[]) {
+    await this.db.one(`select id from products where id = $1 and store_id = $2`, [productId, storeId], 'Product');
     await this.db.exec(
       `update product_images i set sort_order = o.ord - 1
        from unnest($2::uuid[]) with ordinality as o(id, ord) where i.id = o.id and i.product_id = $1`,
@@ -168,12 +197,13 @@ export class ProductsService {
   }
 
   async removeImage(productId: string, imageId: string, actor: Actor) {
+    await this.db.one(`select id from products where id = $1 and store_id = $2`, [productId, actor.storeId], 'Product');
     const image = await this.db.one(`delete from product_images where id = $1 and product_id = $2 returning *`, [imageId, productId], 'Image');
     if (image.storage_path) await this.storage.removeImage('product-media', image.storage_path);
-    await this.audit.log({ actorId: actor.id, action: 'remove_image', entity: 'Product', entityId: productId, ip: actor.ip });
+    await this.audit.log({ storeId: actor.storeId, actorId: actor.id, action: 'remove_image', entity: 'Product', entityId: productId, ip: actor.ip });
   }
 
-  async exportRows() {
+  async exportRows(storeId: string) {
     return this.db.many(
       `select p.slug as handle, p.title, p.status, c.slug as category, p.brand, p.price, p.compare_at_price,
          array_to_string(p.tags, '|') as tags, p.is_featured as featured, p.is_bestseller as bestseller,
@@ -182,7 +212,9 @@ export class ProductsService {
          v.price as variant_price, v.stock as variant_stock, p.description
        from products p left join categories c on c.id = p.category_id
        left join product_variants v on v.product_id = p.id
+       where p.store_id = $1
        order by p.title, v.position`,
+      [storeId],
     );
   }
 
@@ -201,21 +233,21 @@ export class ProductsService {
     let updated = 0;
     for (const [handle, group] of groups) {
       try {
-        const outcome = await this.db.transaction((tx) => this.importProduct(tx, handle, group, actor.id));
+        const outcome = await this.db.transaction((tx) => this.importProduct(tx, actor.storeId, handle, group, actor.id));
         outcome === 'created' ? created++ : updated++;
       } catch (error) {
         errors.push(`${handle}: ${(error as Error).message}`);
       }
     }
-    await this.audit.log({ actorId: actor.id, action: 'import', entity: 'Product', data: { created, updated, errors: errors.length }, ip: actor.ip });
+    await this.audit.log({ storeId: actor.storeId, actorId: actor.id, action: 'import', entity: 'Product', data: { created, updated, errors: errors.length }, ip: actor.ip });
     return { created, updated, errors };
   }
 
-  private async importProduct(tx: Tx, handle: string, rows: Record<string, string>[], actorId: string) {
+  private async importProduct(tx: Tx, storeId: string, handle: string, rows: Record<string, string>[], actorId: string) {
     const head = rows[0];
     const price = Number(head.price);
     if (!Number.isFinite(price) || price < 0) throw new Error('invalid price');
-    const category = head.category ? await tx.maybeOne(`select id from categories where slug = $1`, [head.category]) : null;
+    const category = head.category ? await tx.maybeOne(`select id from categories where slug = $1 and store_id = $2`, [head.category, storeId]) : null;
     const status = ['draft', 'active', 'archived'].includes(head.status) ? head.status : 'draft';
     const bool = (v?: string) => ['true', '1', 'yes'].includes((v ?? '').toLowerCase());
     const variants: VariantDto[] = rows
@@ -234,26 +266,27 @@ export class ProductsService {
       tags: (head.tags || '').split('|').map((t) => t.trim()).filter(Boolean),
       is_featured: bool(head.featured), is_bestseller: bool(head.bestseller), description: head.description || '', option_names: optionNames,
     };
-    const existing = await tx.maybeOne(`select id from products where slug = $1 for update`, [handle]);
+    const existing = await tx.maybeOne(`select id from products where slug = $1 and store_id = $2 for update`, [handle, storeId]);
     let productId: string;
     if (existing) {
       await tx.one(...updateSql('products', existing.id, data, 'id', 'id'));
       productId = existing.id;
     } else {
-      const created = await tx.one(...insertSql('products', { ...data, slug: handle, published_at: status === 'active' ? new Date() : null }, 'id'));
+      await this.assertCapacity(tx, storeId);
+      const created = await tx.one(...insertSql('products', { ...data, store_id: storeId, slug: handle, published_at: status === 'active' ? new Date() : null }, 'id'));
       productId = created.id;
     }
     if (variants.length) {
       const known = await tx.many(`select id, sku::text as sku from product_variants where product_id = $1`, [productId]);
       const bySku = new Map(known.map((k) => [k.sku.toLowerCase(), k.id]));
-      await this.syncVariants(tx, productId, variants.map((v) => ({ ...v, id: bySku.get(v.sku.toLowerCase()) })), actorId, false);
+      await this.syncVariants(tx, storeId, productId, variants.map((v) => ({ ...v, id: bySku.get(v.sku.toLowerCase()) })), actorId, false);
     } else if (!existing) {
-      await this.syncVariants(tx, productId, [{ sku: `${handle.slice(0, 20).toUpperCase()}-${productId.slice(0, 4).toUpperCase()}`, stock: 0 }], actorId);
+      await this.syncVariants(tx, storeId, productId, [{ sku: `${handle.slice(0, 20).toUpperCase()}-${productId.slice(0, 4).toUpperCase()}`, stock: 0 }], actorId);
     }
     return existing ? 'updated' : 'created';
   }
 
-  private async syncVariants(tx: Tx, productId: string, variants: VariantDto[], actorId: string, removeMissing = true) {
+  private async syncVariants(tx: Tx, storeId: string, productId: string, variants: VariantDto[], actorId: string, removeMissing = true) {
     const keepIds = variants.map((v) => v.id).filter(Boolean) as string[];
     if (removeMissing) await tx.exec(`delete from product_variants where product_id = $1 and not (id = any($2::uuid[]))`, [productId, keepIds]);
     for (const [position, variant] of variants.entries()) {
@@ -264,7 +297,7 @@ export class ProductsService {
         const updated = await tx.maybeOne(...updateSql('product_variants', variantId, data, 'id', 'id, product_id'));
         if (!updated || updated.product_id !== productId) throw new BadRequestException(`Variant ${variant.sku} does not belong to this product.`);
       } else {
-        const created = await tx.one(...insertSql('product_variants', { ...data, product_id: productId, stock: 0 }, 'id'));
+        const created = await tx.one(...insertSql('product_variants', { ...data, product_id: productId, store_id: storeId, stock: 0 }, 'id'));
         variantId = created.id;
       }
       if (variant.stock !== undefined) {
