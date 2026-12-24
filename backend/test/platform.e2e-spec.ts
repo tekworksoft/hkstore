@@ -75,7 +75,10 @@ describe('Multi-store platform (e2e)', () => {
 
   it('lists plans publicly and checks store addresses', async () => {
     const info = await http.get('/platform/public').expect(200);
-    expect(info.body.plans.map((p: any) => p.name)).toEqual(['Free trial', 'Starter', 'Business', 'Pro']);
+    expect(info.body.plans.map((p: any) => p.name)).toEqual(['Free trial', 'Starter', 'Business', 'Pro', 'Starter yearly', 'Business yearly', 'Pro yearly']);
+    const yearly = info.body.plans.find((p: any) => p.name === 'Business yearly');
+    expect(yearly).toMatchObject({ duration_days: 365, max_staff: 3, custom_domain: true });
+    expect(Number(yearly.price)).toBe(44990);
     expect((await http.get('/platform/slug-available?slug=halkon')).body.available).toBe(false);
     expect((await http.get('/platform/slug-available?slug=admin')).body.available).toBe(false);
     expect((await http.get('/platform/slug-available?slug=ali-fashion')).body.available).toBe(true);
@@ -233,7 +236,7 @@ describe('Multi-store platform (e2e)', () => {
     await http.get('/platform/admin/overview').set(auth(otherToken)).expect(200);
 
     const plans = await http.get('/platform/plans').set(auth(superToken)).expect(200);
-    expect(plans.body.items.length).toBe(4);
+    expect(plans.body.items.length).toBe(7);
     const trial = await http.post('/platform/plans').set(auth(superToken)).send({ name: 'Weekly', price: 0, durationDays: 14 }).expect(201);
     await http.post('/platform/plans').set(auth(ownerToken)).send({ name: 'Hack', price: 0 }).expect(403);
     const edited = await http.patch(`/platform/plans/${trial.body.id}`).set(auth(superToken))

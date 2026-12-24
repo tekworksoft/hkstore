@@ -6,7 +6,7 @@ import { SelectField, TextField } from '@/components/ui/Field';
 import { Alert, PageLoader, StatusBadge, useToast } from '@/components/ui/Feedback';
 import { Icon, IconName } from '@/components/ui/Icon';
 import { api } from '@/lib/api';
-import { date, dateTime, money, period } from '@/lib/format';
+import { date, dateTime, isYearly, money, period, planBaseName, yearlySaving } from '@/lib/format';
 import { PaymentMethod, Plan, StoreStatus } from '@/lib/types';
 import { useAuth } from '@/providers/AuthProvider';
 import { AdminPageHead } from './shared';
@@ -41,13 +41,18 @@ export function Billing() {
   const queryClient = useQueryClient();
   const { data, isPending } = useQuery({ queryKey: ['admin', 'billing'], queryFn: () => api<BillingData>('/admin/billing') });
   const [planId, setPlanId] = useState('');
+  const [yearly, setYearly] = useState(false);
   const [method, setMethod] = useState('');
   const [reference, setReference] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
 
   useEffect(() => {
-    if (data && !planId) setPlanId(data.store.plan_id ?? data.plans[0]?.id ?? '');
+    if (data && !planId) {
+      const current = data.plans.find((p) => p.id === data.store.plan_id);
+      setPlanId(current?.id ?? data.plans[0]?.id ?? '');
+      if (current) setYearly(isYearly(current));
+    }
     if (data && !method) setMethod(data.paymentMethods.methods[0]?.id ?? '');
   }, [data, planId, method]);
   useEffect(() => {
@@ -115,11 +120,17 @@ export function Billing() {
           <div className="card stack">
             <h2 className="card-title" style={{ margin: 0 }}>1. Choose your plan</h2>
             <div className="billing-plans" role="radiogroup" aria-label="Plan">
-              {data.plans.map((p) => (
+              {data.plans.some(isYearly) && (
+                <div className="billing-toggle" role="group" aria-label="Billing period" style={{ justifySelf: 'start', margin: 0 }}>
+                  <button type="button" aria-pressed={!yearly} onClick={() => { setYearly(false); const m = data.plans.find((x) => !isYearly(x) && planBaseName(x.name) === planBaseName(data.plans.find((y) => y.id === planId)?.name ?? '')); if (m) setPlanId(m.id); }}>Monthly</button>
+                  <button type="button" aria-pressed={yearly} onClick={() => { setYearly(true); const m = data.plans.find((x) => isYearly(x) && planBaseName(x.name) === planBaseName(data.plans.find((y) => y.id === planId)?.name ?? '')); if (m) setPlanId(m.id); }}>Yearly <span>2 months free</span></button>
+                </div>
+              )}
+              {data.plans.filter((p) => !data.plans.some(isYearly) || isYearly(p) === yearly).map((p) => (
                 <label key={p.id} className="billing-plan" data-selected={p.id === planId}>
                   <input type="radio" name="plan" value={p.id} checked={p.id === planId} onChange={() => setPlanId(p.id)} />
                   <span className="stack" style={{ '--stack-gap': '2px' } as React.CSSProperties}>
-                    <strong>{p.name}</strong>
+                    <strong>{planBaseName(p.name)}{yearlySaving(p, data.plans) && <span className="billing-save"> · save {money(yearlySaving(p, data.plans)!.saving, p.currency)}</span>}</strong>
                     <span className="tiny muted">per {period(p.duration_days)} · {p.max_products ? `${p.max_products.toLocaleString()} products` : 'Unlimited products'} · {p.max_staff === null || p.max_staff === undefined ? 'unlimited team' : p.max_staff === 0 ? 'no team' : `${p.max_staff} team`} · {p.custom_domain ? 'own domain' : 'free address only'}</span>
                   </span>
                   <strong className="billing-plan-price">{money(p.price, p.currency)}</strong>

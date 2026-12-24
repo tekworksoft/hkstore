@@ -8,7 +8,7 @@ import { SelectField, TextField } from '@/components/ui/Field';
 import { Alert, EmptyState, PageLoader, StatusBadge } from '@/components/ui/Feedback';
 import { Icon, IconName } from '@/components/ui/Icon';
 import { api } from '@/lib/api';
-import { date, money, period } from '@/lib/format';
+import { date, isYearly, money, period, planBaseName, yearlySaving } from '@/lib/format';
 import { ROOT_DOMAIN } from '@/lib/tenant';
 import { usePlatformBrand, usePlatformInfo } from '@/providers/PlatformBrand';
 import { OwnedStore, Plan } from '@/lib/types';
@@ -339,31 +339,56 @@ function featuredIndex(plans: Plan[]) {
 }
 
 export function PlanCards({ plans, action, selected, onSelect }: { plans: Plan[]; action?: (p: Plan & { sort: number }) => React.ReactNode; selected?: string; onSelect?: (id: string) => void }) {
-  const featured = featuredIndex(plans);
+  const hasYearly = plans.some(isYearly);
+  const selectedPlan = plans.find((p) => p.id === selected);
+  const [yearly, setYearly] = useState(Boolean(selectedPlan && isYearly(selectedPlan)));
+  useEffect(() => {
+    if (selectedPlan && !selectedPlan.is_trial) setYearly(isYearly(selectedPlan));
+  }, [selectedPlan?.id]);
+  const visible = hasYearly ? plans.filter((p) => p.is_trial || isYearly(p) === yearly) : plans;
+  const featured = featuredIndex(visible);
+  const switchTo = (next: boolean) => {
+    setYearly(next);
+    if (!onSelect || !selectedPlan || selectedPlan.is_trial) return;
+    const match = plans.find((p) => !p.is_trial && isYearly(p) === next && planBaseName(p.name) === planBaseName(selectedPlan.name));
+    if (match) onSelect(match.id);
+  };
   return (
-    <div className="pf-plans">
-      {plans.map((plan, i) => (
-        <div
-          key={plan.id}
-          className="pf-plan"
-          data-featured={i === featured}
-          data-selected={selected === plan.id}
-          role={onSelect ? 'radio' : undefined}
-          aria-checked={onSelect ? selected === plan.id : undefined}
-          tabIndex={onSelect ? 0 : undefined}
-          onClick={() => onSelect?.(plan.id)}
-          onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onSelect?.(plan.id)}
-        >
-          {i === featured && <span className="pf-plan-flag">Most popular</span>}
-          <h3 className="h4">{plan.name}</h3>
-          <p className="muted small">{plan.description}</p>
-          <div className="pf-price">{Number(plan.price) === 0 ? 'Free' : money(plan.price, plan.currency)}<small> {Number(plan.price) === 0 ? `for ${period(plan.duration_days)}` : `/ ${period(plan.duration_days)}`}</small></div>
-          <ul className="pf-plan-list">
-            {(plan.features?.length ? plan.features : [plan.max_products ? `Up to ${plan.max_products} products` : 'Unlimited products', plan.custom_domain ? 'Connect your own domain' : `Free ${ROOT_DOMAIN} address`]).map((f) => <li key={f}><Icon name="check" size={16} />{f}</li>)}
-          </ul>
-          {action?.({ ...plan, sort: i })}
+    <div className="stack" style={{ '--stack-gap': 'var(--space-5)' } as React.CSSProperties}>
+      {hasYearly && (
+        <div className="billing-toggle" role="group" aria-label="Billing period">
+          <button type="button" aria-pressed={!yearly} onClick={() => switchTo(false)}>Monthly</button>
+          <button type="button" aria-pressed={yearly} onClick={() => switchTo(true)}>Yearly <span>2 months free</span></button>
         </div>
-      ))}
+      )}
+      <div className="pf-plans">
+        {visible.map((plan, i) => {
+          const saving = yearlySaving(plan, plans);
+          return (
+            <div
+              key={plan.id}
+              className="pf-plan"
+              data-featured={i === featured}
+              data-selected={selected === plan.id}
+              role={onSelect ? 'radio' : undefined}
+              aria-checked={onSelect ? selected === plan.id : undefined}
+              tabIndex={onSelect ? 0 : undefined}
+              onClick={() => onSelect?.(plan.id)}
+              onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onSelect?.(plan.id)}
+            >
+              {i === featured && <span className="pf-plan-flag">Most popular</span>}
+              <h3 className="h4">{planBaseName(plan.name)}</h3>
+              <p className="muted small">{plan.description}</p>
+              <div className="pf-price">{Number(plan.price) === 0 ? 'Free' : money(plan.price, plan.currency)}<small> {Number(plan.price) === 0 ? `for ${period(plan.duration_days)}` : `/ ${period(plan.duration_days)}`}</small></div>
+              {saving && <p className="pf-saving">{money(saving.perMonth, plan.currency)} a month · you save {money(saving.saving, plan.currency)}</p>}
+              <ul className="pf-plan-list">
+                {(plan.features?.length ? plan.features : [plan.max_products ? `Up to ${plan.max_products} products` : 'Unlimited products', plan.custom_domain ? 'Connect your own domain' : `Free ${ROOT_DOMAIN} address`]).map((f) => <li key={f}><Icon name="check" size={16} />{f}</li>)}
+              </ul>
+              {action?.({ ...plan, sort: i })}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

@@ -59,3 +59,19 @@ export function period(days: number) {
   if (days % 7 === 0 && days < 28) return days === 7 ? 'week' : `${days / 7} weeks`;
   return `${days} days`;
 }
+
+export function isYearly(plan: { duration_days: number }) {
+  return plan.duration_days >= 360;
+}
+
+export function planBaseName(name: string) {
+  return name.replace(/\s+(yearly|annual|annually)$/i, '');
+}
+
+export function yearlySaving<T extends { name: string; price: number; duration_days: number; is_trial?: boolean }>(plan: T, plans: T[]) {
+  if (!isYearly(plan)) return null;
+  const monthly = plans.find((p) => !isYearly(p) && !p.is_trial && planBaseName(p.name) === planBaseName(plan.name) && p.duration_days >= 28 && p.duration_days <= 31);
+  if (!monthly) return null;
+  const saving = Number(monthly.price) * 12 - Number(plan.price);
+  return saving > 0 ? { saving, perMonth: Math.round(Number(plan.price) / 12) } : null;
+}

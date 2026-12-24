@@ -115,7 +115,7 @@ To make delivery work, set these on the API and restart it:
 Super admin → **Emails** shows whether delivery is working, lists every email with its status (with a *Retry* button for failures), sends test emails and has a template designer with a live desktop and phone preview. Store owners see their own sent emails and previews under **Emails** in their dashboard.
 
 
-Then run `supabase/migrations/20261226000008_plans_and_limits.sql`. It adds the Free trial and Pro plans and sets Starter to Rs 1,999 and Business to Rs 4,499, but only if you had not changed their prices. It also adds the team, store and trial limits and the team email. See `docs/PRICING.md` for how the prices were worked out.
+Then run `supabase/migrations/20261226000008_plans_and_limits.sql`. It adds the Free trial and Pro plans and sets Starter to Rs 1,999 and Business to Rs 4,499, but only if you had not changed their prices. It also adds the team, store and trial limits and the team email. See `docs/PRICING.md` for how the prices were worked out. Then run `supabase/migrations/20261226000009_yearly_plans.sql` to add yearly versions of Starter, Business and Pro at 10 times the monthly price.
 
 ## Who can do what
 

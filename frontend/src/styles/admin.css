@@ -437,3 +437,4 @@
 .plan-limit .field { max-width: 160px; }
 .store-limit { width: 90px; }
 @media (max-width: 760px) { .plan-guide { grid-template-columns: 1fr; } }
+.billing-save { color: #16a34a; font-size: var(--step--1); }

@@ -27,6 +27,8 @@ Each extra store adds very little: roughly 3 to 4 emails per order (confirmation
 | Business | Rs 4,499 / month | 1,000 | 3 | Yes | Marked "Most popular". Own domain is the main reason to upgrade. |
 | Pro | Rs 8,999 / month | 10,000 | 10 | Yes | Large catalogues and teams. |
 
+Every paid plan also has a **yearly** version at 10 times the monthly price (2 months free): Starter yearly Rs 19,990, Business yearly Rs 44,990, Pro yearly Rs 89,990. Yearly payments bring cash in early and mean fewer receipts to check. The pricing page and Plan and billing have a Monthly / Yearly switch. Yearly plans are added by `supabase/migrations/20261226000009_yearly_plans.sql`, which copies the limits from the monthly plans and prices them at 10 months.
+
 Orders are unlimited on every plan, because limiting orders would punish owners for selling well.
 
 ## Why these prices
