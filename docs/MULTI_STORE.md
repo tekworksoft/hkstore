@@ -1,16 +1,16 @@
 # Multi-store platform
 
-HK Store works like a small Shopify. Anyone can create an account and open a store. The account that opens a store becomes its owner and runs it from a dashboard. You, as super admin, see and control every store.
+StoreKholo works like a small Shopify. Anyone can create an account and open a store. The account that opens a store becomes its owner and runs it from a dashboard. You, as super admin, see and control every store.
 
 ## Who does what
 
 | Person | Where | What they can do |
 | --- | --- | --- |
-| Visitor | `hkstore.men` | Reads the landing page and pricing, then creates an account |
-| Store owner | `hkstore.men/stores`, `hkstore.men/dashboard/<store>` | Creates stores, pays for a plan, manages products, orders, customers, logo, title, colours, domain and staff |
+| Visitor | `storekholo.pk` | Reads the landing page and pricing, then creates an account |
+| Store owner | `storekholo.pk/stores`, `storekholo.pk/dashboard/<store>` | Creates stores, pays for a plan, manages products, orders, customers, logo, title, colours, domain and staff |
 | Staff | Same dashboard | Everything except billing, domain, roles, taxes and audit log |
-| Shopper | `<store>.hkstore.men` or the store's own domain | Browses, buys, tracks orders, has an account per store |
-| Super admin | `hkstore.men/platform` | Verifies payments, opens, extends, suspends or deletes stores, manages plans, payment accounts, users and email templates |
+| Shopper | `<store>.storekholo.pk` or the store's own domain | Browses, buys, tracks orders, has an account per store |
+| Super admin | `storekholo.pk/platform` | Verifies payments, opens, extends, suspends or deletes stores, manages plans, payment accounts, users and email templates |
 
 ## How a store is paid for
 
@@ -35,18 +35,18 @@ There is no automatic card or wallet API: every payment is checked by a person.
 
 ## Domains and DNS (Cloudflare)
 
-* `hkstore.men` and `www.hkstore.men` serve the platform website, dashboards and super admin.
-* Every store gets `<store>.hkstore.men`. Add a wildcard DNS record `*.hkstore.men` pointing to the same frontend host, and add `*.hkstore.men` as a domain on that host (Vercel, Netlify and Cloudflare Pages all support wildcard domains).
-* Custom domains: the owner enters the domain under **Domain** and adds a CNAME to `stores.hkstore.men` (or `PLATFORM_CNAME_TARGET`). Create `stores.hkstore.men` as a CNAME to your frontend host.
+* `storekholo.pk` and `www.storekholo.pk` serve the platform website, dashboards and super admin.
+* Every store gets `<store>.storekholo.pk`. Add a wildcard DNS record `*.storekholo.pk` pointing to the same frontend host, and add `*.storekholo.pk` as a domain on that host (Vercel, Netlify and Cloudflare Pages all support wildcard domains).
+* Custom domains: the owner enters the domain under **Domain** and adds a CNAME to `stores.storekholo.pk` (or `PLATFORM_CNAME_TARGET`). Create `stores.storekholo.pk` as a CNAME to your frontend host.
   * With `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ZONE_ID` set (Cloudflare for SaaS, custom hostnames enabled on the zone), the **Check DNS** button registers the hostname and the certificate is issued automatically. The domain turns **active** by itself once Cloudflare reports it ready.
   * Without Cloudflare for SaaS, add the domain to your frontend host yourself, then mark it **active** on the store page in super admin.
-* In Supabase → Authentication → URL configuration, add `https://hkstore.men/**` and `https://*.hkstore.men/**` to the redirect URLs. Sign-in on a custom domain works; email links for custom domains fall back to the Site URL unless you add that domain too.
+* In Supabase → Authentication → URL configuration, add `https://storekholo.pk/**` and `https://*.storekholo.pk/**` to the redirect URLs. Sign-in on a custom domain works; email links for custom domains fall back to the Site URL unless you add that domain too.
 
 ## Environment variables
 
-Backend: `PLATFORM_ROOT_DOMAIN=hkstore.men`, `SITE_URL=https://hkstore.men`, optional `STORE_URL_TEMPLATE`, `PLATFORM_CNAME_TARGET`, `STORE_GRACE_DAYS`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ZONE_ID`. CORS accepts any origin because stores can live on any domain; every request is still authenticated with the Supabase token.
+Backend: `PLATFORM_ROOT_DOMAIN=storekholo.pk`, `SITE_URL=https://storekholo.pk`, optional `STORE_URL_TEMPLATE`, `PLATFORM_CNAME_TARGET`, `STORE_GRACE_DAYS`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ZONE_ID`. CORS accepts any origin because stores can live on any domain; every request is still authenticated with the Supabase token.
 
-Frontend: `VITE_PLATFORM_URL=https://hkstore.men`, `VITE_PLATFORM_ROOT_DOMAIN=hkstore.men`, optional `VITE_PLATFORM_NAME`, `VITE_STORE_URL_TEMPLATE`.
+Frontend: `VITE_PLATFORM_URL=https://storekholo.pk`, `VITE_PLATFORM_ROOT_DOMAIN=storekholo.pk`, optional `VITE_PLATFORM_NAME`, `VITE_STORE_URL_TEMPLATE`.
 
 ## Local development
 
@@ -67,4 +67,18 @@ In **Supabase → Authentication → Emails → Templates**:
 
 For example: `<a href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=recovery">Reset my password</a>`.
 
-These only work when the site's address is allowed under **Authentication → URL Configuration → Redirect URLs** (for example `http://localhost:5173/**`, `http://*.localhost:5173/**`, `https://hkstore.men/**`, `https://*.hkstore.men/**`). Also turn off click tracking for transactional email in Brevo if it is on.
+These only work when the site's address is allowed under **Authentication → URL Configuration → Redirect URLs** (for example `http://localhost:5173/**`, `http://*.localhost:5173/**`, `https://storekholo.pk/**`, `https://*.storekholo.pk/**`). Also turn off click tracking for transactional email in Brevo if it is on.
+
+## Website and colours (super admin)
+
+**Super admin → Website and colours** controls the platform site:
+
+* Brand: platform name, tagline, logo, browser icon, support email, phone and WhatsApp.
+* Colour scheme: six presets or any two colours. They apply to the landing page, owner dashboards and super admin. Each storefront keeps the colour its owner picks under **Settings → Branding**.
+* Landing page: announcement bar, hero text and button, features, how it works, pricing text, closing call to action and footer. Each section can be hidden, and list items can be added, removed, reordered or reset.
+
+Everything is stored in `store.platform_settings` under the `platform` key and served by `GET /platform/public`. Platform emails use the same name.
+
+## Upgrading an existing database
+
+Run `supabase/migrations/20261225000006_storekholo_brand.sql` in the Supabase SQL editor. It renames the platform to StoreKholo and moves the support email to `support@storekholo.pk`, but only if you had not already changed them.

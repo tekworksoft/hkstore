@@ -2,8 +2,8 @@
 
 ```
             ┌──────────────── Cloudflare (DNS, TLS, CDN, WAF) ────────────────┐
- Browser ──▶│ hkstore.men  → Cloudflare Pages (React SPA + Pages Functions)   │
-            │ api.hkstore.men → proxied to the NestJS API (Render / any Docker host) │
+ Browser ──▶│ storekholo.pk  → Cloudflare Pages (React SPA + Pages Functions)   │
+            │ api.storekholo.pk → proxied to the NestJS API (Render / any Docker host) │
             └──────────────────────────────────────────────────────────────────┘
                      │                                   │
                      ▼                                   ▼

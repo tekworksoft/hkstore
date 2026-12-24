@@ -13,7 +13,7 @@ const escape = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (c) =
 
 export const onRequestGet = async ({ params, env, request, next }: Context) => {
   const page = await next();
-  const origin = env.API_ORIGIN ?? 'https://api.hkstore.men';
+  const origin = env.API_ORIGIN ?? 'https://api.storekholo.pk';
   let product: any;
   try {
     const res = await fetch(`${origin}/catalog/products/${encodeURIComponent(params.slug)}`, { cf: { cacheTtl: 300, cacheEverything: true } } as RequestInit);

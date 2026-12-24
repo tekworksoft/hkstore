@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { createContext, ReactNode, useContext, useEffect, useMemo } from 'react';
+import { createContext, ReactNode, useContext, useMemo } from 'react';
 import { api, ApiError } from '@/lib/api';
+import { useBrandColors, useFavicon } from '@/lib/brand';
 import { configureLocale } from '@/lib/format';
 import { isPlatform, PLATFORM_NAME, storeKey, useActiveStore } from '@/lib/tenant';
 import { Bootstrap, Category } from '@/lib/types';
@@ -27,39 +28,9 @@ const FALLBACK: Bootstrap = {
 
 const StoreContext = createContext<StoreContextValue>({ ...FALLBACK, ready: false, missing: false, categoryTree: [] });
 
-function hexToRgb(hex: string) {
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
-  if (!m) return null;
-  const n = parseInt(m[1], 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-
 function useBranding(source: Bootstrap | undefined) {
-  const color = source?.settings.store.primaryColor;
-  const favicon = source?.settings.store.faviconUrl;
-  useEffect(() => {
-    const root = document.documentElement;
-    const rgb = color ? hexToRgb(color) : null;
-    if (rgb) {
-      root.style.setProperty('--ember', color!);
-      root.style.setProperty('--focus', color!);
-      root.style.setProperty('--ember-soft', `rgb(${rgb.join(' ')} / 0.12)`);
-      root.style.setProperty('--brand-gradient', `linear-gradient(120deg, ${color} 0%, rgb(${rgb.join(' ')} / 0.78) 100%)`);
-    }
-    return () => {
-      for (const name of ['--ember', '--focus', '--ember-soft', '--brand-gradient']) root.style.removeProperty(name);
-    };
-  }, [color]);
-  useEffect(() => {
-    if (!favicon) return;
-    const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
-    if (!link) return;
-    const previous = link.href;
-    link.href = favicon;
-    return () => {
-      link.href = previous;
-    };
-  }, [favicon]);
+  useBrandColors(source?.settings.store.primaryColor);
+  useFavicon(source?.settings.store.faviconUrl);
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {

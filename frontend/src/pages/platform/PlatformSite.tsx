@@ -6,24 +6,17 @@ import { Button, ButtonLink } from '@/components/ui/Button';
 import { Logo } from '@/components/ui/Display';
 import { SelectField, TextField } from '@/components/ui/Field';
 import { Alert, EmptyState, PageLoader, StatusBadge } from '@/components/ui/Feedback';
-import { Icon, IconName } from '@/components/ui/Icon';
+import { Icon } from '@/components/ui/Icon';
 import { api } from '@/lib/api';
 import { date, money } from '@/lib/format';
-import { PLATFORM_NAME, ROOT_DOMAIN } from '@/lib/tenant';
+import { ROOT_DOMAIN } from '@/lib/tenant';
+import { usePlatformBrand, usePlatformInfo } from '@/providers/PlatformBrand';
 import { OwnedStore, Plan } from '@/lib/types';
 import { useAuth } from '@/providers/AuthProvider';
 import { useTheme } from '@/providers/ThemeProvider';
 import '@/styles/platform.css';
 
-interface PublicInfo {
-  platform: { name?: string; tagline?: string; supportEmail?: string };
-  plans: Plan[];
-  rootDomain: string;
-}
-
-export function usePlatformInfo() {
-  return useQuery({ queryKey: ['platform', 'public'], queryFn: () => api<PublicInfo>('/platform/public'), staleTime: 5 * 60_000 });
-}
+export { usePlatformInfo } from '@/providers/PlatformBrand';
 
 const storeAddress = (slug: string) => `${slug || 'your-store'}.${ROOT_DOMAIN}`;
 
@@ -36,13 +29,15 @@ export function PlatformLayout() {
   const { resolved, toggle } = useTheme();
   const [open, setOpen] = useState(false);
   const location = useLocation();
+  const brand = usePlatformBrand();
   useEffect(() => setOpen(false), [location.pathname]);
   return (
     <div className="pf">
       <a href="#main" className="skip-link">Skip to content</a>
+      {brand.announcement && <div className="pf-announcement">{brand.announcement}</div>}
       <header className="pf-header">
         <div className="container-wide pf-header-row">
-          <Link to="/" className="pf-brand" aria-label={`${PLATFORM_NAME} home`}><Logo /></Link>
+          <Link to="/" className="pf-brand" aria-label={`${brand.name} home`}><Logo platform name={brand.name} src={brand.logoUrl} /></Link>
           <nav className="pf-nav" data-open={open} aria-label="Main">
             <NavLink to="/" end>Home</NavLink>
             <a href="/#pricing">Pricing</a>
@@ -72,86 +67,104 @@ export function PlatformLayout() {
       </main>
       <footer className="pf-footer">
         <div className="container-wide spread">
-          <Logo />
-          <span className="tiny muted">© {new Date().getFullYear()} {PLATFORM_NAME}. Online stores made simple.</span>
+          <Logo platform name={brand.name} src={brand.logoUrl} />
+          <div className="pf-footer-meta tiny muted">
+            {brand.supportEmail && <a href={`mailto:${brand.supportEmail}`}><Icon name="mail" size={14} /> {brand.supportEmail}</a>}
+            {brand.phone && <a href={`tel:${brand.phone.replace(/\s+/g, '')}`}><Icon name="phone" size={14} /> {brand.phone}</a>}
+            {brand.whatsapp && <a href={`https://wa.me/${brand.whatsapp.replace(/\D/g, '')}`} target="_blank" rel="noreferrer">WhatsApp {brand.whatsapp}</a>}
+            <span>© {new Date().getFullYear()} {brand.name}. {brand.footerText}</span>
+          </div>
         </div>
       </footer>
     </div>
   );
 }
 
-const FEATURES: { icon: IconName; title: string; body: string }[] = [
-  { icon: 'tag', title: 'Products and stock', body: 'Variants, images, collections, CSV import and low-stock alerts.' },
-  { icon: 'box', title: 'Orders and shipping', body: 'Cash on delivery, order tracking, refunds and customer emails.' },
-  { icon: 'sparkle', title: 'Your brand', body: 'Your logo, colours, homepage, menus and policies, all editable.' },
-  { icon: 'globe', title: 'Your own domain', body: 'Free yourname.' + ROOT_DOMAIN + ' address, or connect a domain you own.' },
-  { icon: 'users', title: 'Customers and staff', body: 'Customer accounts, groups, discounts and staff access.' },
-  { icon: 'chart', title: 'Reports', body: 'Sales, best sellers and conversion at a glance.' },
-];
-
 export function Landing() {
   const info = usePlatformInfo();
+  const brand = usePlatformBrand();
   const { session } = useAuth();
   const navigate = useNavigate();
   const [name, setName] = useState('');
   return (
     <>
-      <Seo title="Create your online store" description={`Start selling online with ${PLATFORM_NAME}. Pay with bank transfer, Easypaisa or JazzCash.`} />
+      <Seo title={brand.tagline || 'Create your online store'} description={`Start selling online with ${brand.name}. Pay with bank transfer, Easypaisa or JazzCash.`} />
       <section className="pf-hero">
-        <div className="container-wide pf-hero-grid">
+        <div className="container-wide pf-hero-grid" data-mockup={brand.showMockup}>
           <div className="stack" style={{ '--stack-gap': 'var(--space-5)' } as React.CSSProperties}>
-            <span className="pf-pill"><Icon name="sparkle" size={14} /> Online stores for Pakistan and beyond</span>
-            <h1 className="pf-title">Your online store, <span className="pf-grad">live today.</span></h1>
-            <p className="pf-lead">Create a store, add your products and start taking orders. Pay for your plan with bank transfer, Easypaisa or JazzCash.</p>
+            {brand.heroBadge && <span className="pf-pill"><Icon name="sparkle" size={14} /> {brand.heroBadge}</span>}
+            <h1 className="pf-title">{brand.heroTitle} {brand.heroHighlight && <span className="pf-grad">{brand.heroHighlight}</span>}</h1>
+            <p className="pf-lead">{brand.heroText}</p>
             <form className="pf-quick" onSubmit={(e) => { e.preventDefault(); navigate(`/start?name=${encodeURIComponent(name)}`); }}>
               <input className="input" placeholder="Your store name" aria-label="Your store name" value={name} onChange={(e) => setName(e.target.value)} />
-              <Button type="submit" variant="accent" iconRight="arrowRight">Create store</Button>
+              <Button type="submit" variant="accent" iconRight="arrowRight">{brand.heroCta}</Button>
             </form>
             <p className="tiny muted">Your free address: <strong>{storeAddress(slugify(name))}</strong></p>
           </div>
-          <div className="pf-hero-art" aria-hidden="true">
-            <div className="pf-mock">
-              <div className="pf-mock-bar"><span /><span /><span /><em>{storeAddress(slugify(name) || 'ayesha-fashion')}</em></div>
-              <div className="pf-mock-body">
-                <div className="pf-mock-hero"><strong>{name || 'Ayesha Fashion'}</strong><small>New summer collection</small></div>
-                <div className="pf-mock-grid">{[0, 1, 2, 3].map((i) => <div key={i} className="pf-mock-card"><div /><span /><b /></div>)}</div>
+          {brand.showMockup && (
+            <div className="pf-hero-art" aria-hidden="true">
+              <div className="pf-mock">
+                <div className="pf-mock-bar"><span /><span /><span /><em>{storeAddress(slugify(name) || 'ayesha-fashion')}</em></div>
+                <div className="pf-mock-body">
+                  <div className="pf-mock-hero"><strong>{name || 'Ayesha Fashion'}</strong><small>New summer collection</small></div>
+                  <div className="pf-mock-grid">{[0, 1, 2, 3].map((i) => <div key={i} className="pf-mock-card"><div /><span /><b /></div>)}</div>
+                </div>
               </div>
+              <div className="pf-float pf-float-a"><Icon name="check" size={16} /> Payment approved</div>
+              <div className="pf-float pf-float-b"><Icon name="box" size={16} /> New order #1042</div>
             </div>
-            <div className="pf-float pf-float-a"><Icon name="check" size={16} /> Payment approved</div>
-            <div className="pf-float pf-float-b"><Icon name="box" size={16} /> New order #1042</div>
+          )}
+        </div>
+      </section>
+
+      {brand.showFeatures && brand.features.length > 0 && (
+        <section className="container-wide section" id="features">
+          <div className="pf-section-head"><span className="eyebrow">{brand.featuresEyebrow}</span><h2 className="h2">{brand.featuresTitle}</h2></div>
+          <div className="pf-features">
+            {brand.features.map((f, i) => (
+              <div className="pf-feature" key={i}>
+                <span className="pf-feature-icon"><Icon name={f.icon ?? 'check'} /></span>
+                <h3 className="h4">{f.title}</h3>
+                <p className="muted small">{f.body}</p>
+              </div>
+            ))}
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
-      <section className="container-wide section" id="features">
-        <div className="pf-section-head"><span className="eyebrow">Everything included</span><h2 className="h2">Run your whole store from one dashboard</h2></div>
-        <div className="pf-features">
-          {FEATURES.map((f) => (
-            <div className="pf-feature" key={f.title}>
-              <span className="pf-feature-icon"><Icon name={f.icon} /></span>
-              <h3 className="h4">{f.title}</h3>
-              <p className="muted small">{f.body}</p>
+      {brand.showSteps && brand.steps.length > 0 && (
+        <section className="pf-band" id="how">
+          <div className="container-wide">
+            <div className="pf-section-head"><span className="eyebrow">{brand.stepsEyebrow}</span><h2 className="h2">{brand.stepsTitle}</h2></div>
+            <ol className="pf-steps">
+              {brand.steps.map((step, i) => <li key={i}><strong>{step.title}</strong><span>{step.body}</span></li>)}
+            </ol>
+          </div>
+        </section>
+      )}
+
+      {brand.showPricing && (
+        <section className="container-wide section" id="pricing">
+          <div className="pf-section-head">
+            <span className="eyebrow">{brand.pricingEyebrow}</span>
+            <h2 className="h2">{brand.pricingTitle}</h2>
+            {brand.pricingText && <p className="muted">{brand.pricingText}</p>}
+          </div>
+          {info.isPending ? <PageLoader /> : <PlanCards plans={info.data?.plans ?? []} action={(p) => <ButtonLink to={`/start?plan=${p.id}`} block variant={p.sort === 1 ? 'accent' : 'primary'}>{session ? 'Create store' : 'Get started'}</ButtonLink>} />}
+        </section>
+      )}
+
+      {brand.showCta && (
+        <section className="container-wide section">
+          <div className="pf-cta">
+            <div>
+              <h2 className="h2">{brand.ctaTitle}</h2>
+              {brand.ctaText && <p>{brand.ctaText}</p>}
             </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="pf-band" id="how">
-        <div className="container-wide">
-          <div className="pf-section-head"><span className="eyebrow">How it works</span><h2 className="h2">Open your store in four steps</h2></div>
-          <ol className="pf-steps">
-            <li><strong>Create your account</strong><span>Sign up and pick a name and address for your store.</span></li>
-            <li><strong>Choose a plan and pay</strong><span>Send the amount by bank transfer, Easypaisa or JazzCash and upload the receipt.</span></li>
-            <li><strong>We verify</strong><span>Our team checks your payment and opens your store, usually within a few hours.</span></li>
-            <li><strong>Start selling</strong><span>Add products, set your logo and connect your own domain.</span></li>
-          </ol>
-        </div>
-      </section>
-
-      <section className="container-wide section" id="pricing">
-        <div className="pf-section-head"><span className="eyebrow">Pricing</span><h2 className="h2">Simple plans, no hidden fees</h2></div>
-        {info.isPending ? <PageLoader /> : <PlanCards plans={info.data?.plans ?? []} action={(p) => <ButtonLink to={`/start?plan=${p.id}`} block variant={p.sort === 1 ? 'accent' : 'primary'}>{session ? 'Create store' : 'Get started'}</ButtonLink>} />}
-      </section>
+            <ButtonLink to="/start" size="lg" variant="primary" iconRight="arrowRight">{brand.ctaButton}</ButtonLink>
+          </div>
+        </section>
+      )}
     </>
   );
 }

@@ -135,7 +135,9 @@ export function Pagination({ page, pageCount, onPage }: { page: number; pageCoun
   );
 }
 
-export function Logo({ className, compact, name = PLATFORM_NAME, src }: { className?: string; compact?: boolean; name?: string; src?: string | null }) {
+const SHOP_AWNING = 'M8 8h16l1.5 5.2a2.375 2.375 0 0 1-4.75 0 2.375 2.375 0 0 1-4.75 0 2.375 2.375 0 0 1-4.75 0 2.375 2.375 0 0 1-4.75 0z';
+
+export function Logo({ className, compact, name = PLATFORM_NAME, src, platform }: { className?: string; compact?: boolean; name?: string; src?: string | null; platform?: boolean }) {
   const gradientId = useId();
   if (src) {
     return (
@@ -149,13 +151,20 @@ export function Logo({ className, compact, name = PLATFORM_NAME, src }: { classN
       <svg className="logo-mark" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0" stopColor="#6d3bff" />
-            <stop offset="0.55" stopColor="#b13bff" />
-            <stop offset="1" stopColor="#ff3d8b" />
+            <stop offset="0" style={{ stopColor: 'var(--ember, #6d3bff)' }} />
+            <stop offset="1" style={{ stopColor: 'var(--pink, #ff3d8b)' }} />
           </linearGradient>
         </defs>
         <rect x="1" y="1" width="30" height="30" rx="10" fill={`url(#${gradientId})`} />
-        <text x="16" y="21.5" textAnchor="middle" fontSize="15" fontWeight="800" fill="#fff" fontFamily="inherit">{name.trim().charAt(0).toUpperCase() || 'H'}</text>
+        {platform || name === PLATFORM_NAME ? (
+          <g fill="#fff">
+            <path d={SHOP_AWNING} />
+            <path d="M8.6 16.4v7.6h14.8v-7.6" fill="none" stroke="#fff" strokeWidth="2" strokeLinejoin="round" />
+            <rect x="14" y="19" width="4" height="5" rx="1" />
+          </g>
+        ) : (
+          <text x="16" y="21.5" textAnchor="middle" fontSize="15" fontWeight="800" fill="#fff" fontFamily="inherit">{name.trim().charAt(0).toUpperCase() || 'S'}</text>
+        )}
       </svg>
       {!compact && <span className="logo-word">{name}</span>}
     </span>

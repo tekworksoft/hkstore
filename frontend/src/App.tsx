@@ -1,6 +1,7 @@
 import { lazy, ReactNode, Suspense, useEffect } from 'react';
 import { createBrowserRouter, Navigate, RouterProvider, useParams } from 'react-router';
 import { activeStore, dashboardUrl, isPlatform } from '@/lib/tenant';
+import { PlatformTheme } from '@/providers/PlatformBrand';
 import { useStore } from '@/providers/StoreProvider';
 import { StoreLayout } from '@/components/store/StoreLayout';
 import { PageLoader } from '@/components/ui/Feedback';
@@ -134,5 +135,10 @@ const storeRouter = () => createBrowserRouter([
 const router = isPlatform ? platformRouter() : storeRouter();
 
 export function App() {
-  return <RouterProvider router={router} />;
+  return (
+    <>
+      {isPlatform && <PlatformTheme />}
+      <RouterProvider router={router} />
+    </>
+  );
 }

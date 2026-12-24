@@ -18,7 +18,10 @@ import { useAuth } from '@/providers/AuthProvider';
 import { useTheme } from '@/providers/ThemeProvider';
 import { ResourceConfig, ResourcePage } from '@/pages/admin/ResourcePage';
 import { AdminPageHead, FilterSelect, SearchInput, statusOptions, useAdminList, useListParams } from '@/pages/admin/shared';
+import { usePlatformBrand } from '@/providers/PlatformBrand';
+import { WebsiteSettingsPage } from '@/pages/platform/WebsiteSettings';
 import '@/styles/admin.css';
+import '@/styles/platform.css';
 
 const NAV: { to: string; label: string; icon: IconName; end?: boolean }[] = [
   { to: '/platform', label: 'Overview', icon: 'home', end: true },
@@ -26,6 +29,7 @@ const NAV: { to: string; label: string; icon: IconName; end?: boolean }[] = [
   { to: '/platform/stores', label: 'Stores', icon: 'bag' },
   { to: '/platform/users', label: 'Users', icon: 'users' },
   { to: '/platform/plans', label: 'Plans', icon: 'layers' },
+  { to: '/platform/website', label: 'Website and colours', icon: 'sparkle' },
   { to: '/platform/payment-methods', label: 'Payment accounts', icon: 'settings' },
   { to: '/platform/emails', label: 'Email templates', icon: 'mail' },
 ];
@@ -46,6 +50,7 @@ function SuperLayout() {
   const { session, loading, isSuperAdmin, profile, signOut } = useAuth();
   const { resolved, toggle } = useTheme();
   const [open, setOpen] = useState(false);
+  const brand = usePlatformBrand();
   const counts = useQuery({ queryKey: ['platform', 'overview'], queryFn: () => api<Overview>('/platform/admin/overview'), enabled: isSuperAdmin, refetchInterval: 60_000 });
   if (loading) return <PageLoader />;
   if (!session) return <Navigate to="/login?next=/platform" replace />;
@@ -61,7 +66,7 @@ function SuperLayout() {
       <Seo title="Super admin" noindex />
       {open && <div className="overlay" onClick={() => setOpen(false)} />}
       <aside className="admin-sidebar" data-open={open} aria-label="Super admin navigation">
-        <Link to="/platform" className="admin-brand"><Logo /></Link>
+        <Link to="/platform" className="admin-brand"><Logo platform name={brand.name} src={brand.logoUrl} /></Link>
         <nav className="admin-nav">
           <div className="admin-nav-label">Super admin</div>
           {NAV.map((item) => (
@@ -557,6 +562,7 @@ export function SuperAdminApp() {
         <Route path="stores/:id" element={<StoreDetailPage />} />
         <Route path="users" element={<UsersPage />} />
         <Route path="plans" element={<ResourcePage config={planConfig} />} />
+        <Route path="website" element={<WebsiteSettingsPage />} />
         <Route path="payment-methods" element={<PaymentMethodsPage />} />
         <Route path="emails" element={<EmailsPage />} />
         <Route path="*" element={<Navigate to="/platform" replace />} />

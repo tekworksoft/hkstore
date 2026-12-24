@@ -1,7 +1,7 @@
 {
-  "name": "Halkon",
-  "short_name": "Halkon",
-  "description": "Considered essentials, made to be kept.",
+  "name": "StoreKholo",
+  "short_name": "StoreKholo",
+  "description": "Open your online store in minutes.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#FFFFFF",

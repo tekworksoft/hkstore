@@ -20,7 +20,7 @@ Object.assign(process.env, {
   SUPABASE_JWT_SECRET: JWT_SECRET,
   PAYMENT_PROVIDERS: 'manual',
   ADMIN_NOTIFICATION_EMAIL: 'platform@example.com',
-  PLATFORM_ROOT_DOMAIN: 'hkstore.test',
+  PLATFORM_ROOT_DOMAIN: 'storekholo.test',
   ENABLE_API_DOCS: 'false',
 });
 
@@ -60,7 +60,7 @@ describe('Multi-store platform (e2e)', () => {
     await app.init();
     db = app.get(DatabaseService);
     http = request(app.getHttpServer());
-    superToken = (await user('boss@hkstore.test', true)).token;
+    superToken = (await user('boss@storekholo.test', true)).token;
     ownerToken = (await user('ali@example.com')).token;
     otherToken = (await user('sara@example.com')).token;
     shopperToken = (await user('shopper@example.com')).token;
@@ -86,7 +86,7 @@ describe('Multi-store platform (e2e)', () => {
     storeId = created.body.id;
     expect(created.body.slug).toBe('ali-fashion');
     expect(created.body.status).toBe('pending_payment');
-    expect(created.body.storefrontUrl).toBe('https://ali-fashion.hkstore.test');
+    expect(created.body.storefrontUrl).toBe('https://ali-fashion.storekholo.test');
     await http.post('/platform/stores').set(auth(otherToken)).send({ name: 'Copy', slug: 'ali-fashion', planId: starterId }).expect(409);
 
     const mine = await http.get('/platform/my-stores').set(auth(ownerToken)).expect(200);
@@ -99,12 +99,12 @@ describe('Multi-store platform (e2e)', () => {
   });
 
   it('keeps an unpaid storefront closed to shoppers but open to its owner', async () => {
-    const closed = await http.get('/catalog/products').set('x-store-host', 'ali-fashion.hkstore.test').expect(423);
+    const closed = await http.get('/catalog/products').set('x-store-host', 'ali-fashion.storekholo.test').expect(423);
     expect(closed.body.details.name).toBe('Ali Fashion');
-    await http.get('/catalog/products').set('x-store-host', 'ali-fashion.hkstore.test').set(auth(ownerToken)).expect(200);
-    const boot = await http.get('/store/bootstrap').set('x-store-host', 'ali-fashion.hkstore.test').expect(200);
+    await http.get('/catalog/products').set('x-store-host', 'ali-fashion.storekholo.test').set(auth(ownerToken)).expect(200);
+    const boot = await http.get('/store/bootstrap').set('x-store-host', 'ali-fashion.storekholo.test').expect(200);
     expect(boot.body.store.status).toBe('pending_payment');
-    await http.get('/catalog/products').set('x-store-host', 'unknown-shop.hkstore.test').expect(404);
+    await http.get('/catalog/products').set('x-store-host', 'unknown-shop.storekholo.test').expect(404);
   });
 
   it('isolates catalogue, orders and admin access between stores', async () => {
@@ -171,7 +171,7 @@ describe('Multi-store platform (e2e)', () => {
     const days = (new Date(store.current_period_end).getTime() - Date.now()) / 86_400_000;
     expect(Math.round(days)).toBe(30);
 
-    await http.get('/catalog/products').set('x-store-host', 'ali-fashion.hkstore.test').expect(200);
+    await http.get('/catalog/products').set('x-store-host', 'ali-fashion.storekholo.test').expect(200);
     const mail = await db.maybeOne(`select 1 from email_outbox where template_key = 'platform_payment_approved' and to_email = 'ali@example.com'`);
     expect(mail).toBeTruthy();
     const submitted = await db.maybeOne(`select 1 from email_outbox where template_key = 'platform_payment_submitted' and to_email = 'platform@example.com'`);
@@ -179,12 +179,12 @@ describe('Multi-store platform (e2e)', () => {
   });
 
   it('lets shoppers buy from the new store with its own currency', async () => {
-    const product = await http.get('/catalog/products/lawn-suit').set('x-store-host', 'ali-fashion.hkstore.test').expect(200);
-    const cart = await http.post('/cart/items').set('x-store-host', 'ali-fashion.hkstore.test').set(auth(shopperToken)).send({ variantId: product.body.variants[0].id, quantity: 1 }).expect(201);
+    const product = await http.get('/catalog/products/lawn-suit').set('x-store-host', 'ali-fashion.storekholo.test').expect(200);
+    const cart = await http.post('/cart/items').set('x-store-host', 'ali-fashion.storekholo.test').set(auth(shopperToken)).send({ variantId: product.body.variants[0].id, quantity: 1 }).expect(201);
     expect(cart.body.currency).toBe('PKR');
     await http.post('/cart/items').set('x-store-slug', 'halkon').send({ variantId: product.body.variants[0].id, quantity: 1 }).expect(404);
-    const options = await http.get('/checkout/options').set('x-store-host', 'ali-fashion.hkstore.test').expect(200);
-    const placed = await http.post('/checkout/orders').set('x-store-host', 'ali-fashion.hkstore.test').set('x-cart-token', cart.body.token).set(auth(shopperToken))
+    const options = await http.get('/checkout/options').set('x-store-host', 'ali-fashion.storekholo.test').expect(200);
+    const placed = await http.post('/checkout/orders').set('x-store-host', 'ali-fashion.storekholo.test').set('x-cart-token', cart.body.token).set(auth(shopperToken))
       .send({ email: 'shopper@example.com', shippingAddress: { fullName: 'Ayesha Khan', line1: 'House 12, Street 4', city: 'Lahore', postalCode: '54000', country: 'pk', phone: '+92 300 1234567' }, shippingMethodId: options.body.shippingMethods[0].id, paymentProvider: 'manual' });
     expect(placed.status).toBe(201);
     const orders = await http.get('/admin/orders').set(auth(ownerToken)).set('x-store-slug', 'ali-fashion').expect(200);
@@ -199,7 +199,7 @@ describe('Multi-store platform (e2e)', () => {
     const set = await http.put('/admin/domain').set(auth(ownerToken)).set('x-store-slug', 'ali-fashion').send({ domain: 'https://www.AliFashion.pk/' }).expect(200);
     expect(set.body.custom_domain).toBe('alifashion.pk');
     expect(set.body.domain_status).toBe('pending');
-    expect(set.body.instructions[0]).toMatchObject({ type: 'CNAME', name: 'www', value: 'stores.hkstore.test' });
+    expect(set.body.instructions[0]).toMatchObject({ type: 'CNAME', name: 'www', value: 'stores.storekholo.test' });
     await http.get('/catalog/products').set('x-store-host', 'alifashion.pk').expect(404);
     await http.put('/admin/domain').set(auth(otherToken)).set('x-store-slug', 'ali-fashion').send({ domain: 'x.pk' }).expect(403);
 
@@ -215,10 +215,10 @@ describe('Multi-store platform (e2e)', () => {
     const list = await http.get('/platform/admin/stores?q=ali').set(auth(superToken)).expect(200);
     expect(list.body.items[0].owner_email).toBe('ali@example.com');
     await http.patch(`/platform/admin/stores/${storeId}`).set(auth(superToken)).send({ status: 'suspended', suspendedReason: 'Policy review' }).expect(200);
-    await http.get('/catalog/products').set('x-store-host', 'ali-fashion.hkstore.test').expect(423);
+    await http.get('/catalog/products').set('x-store-host', 'ali-fashion.storekholo.test').expect(423);
     await http.get('/admin/billing').set(auth(ownerToken)).set('x-store-slug', 'ali-fashion').expect(200);
     await http.patch(`/platform/admin/stores/${storeId}`).set(auth(superToken)).send({ extendDays: 10 }).expect(200);
-    await http.get('/catalog/products').set('x-store-host', 'ali-fashion.hkstore.test').expect(200);
+    await http.get('/catalog/products').set('x-store-host', 'ali-fashion.storekholo.test').expect(200);
 
     const overview = await http.get('/platform/admin/overview').set(auth(superToken)).expect(200);
     expect(overview.body.stores).toBe(2);
@@ -230,15 +230,22 @@ describe('Multi-store platform (e2e)', () => {
 
     const plans = await http.get('/platform/plans').set(auth(superToken)).expect(200);
     expect(plans.body.items.length).toBe(2);
-    await http.post('/platform/plans').set(auth(superToken)).send({ name: 'Free trial', price: 0, durationDays: 14 }).expect(201);
+    const trial = await http.post('/platform/plans').set(auth(superToken)).send({ name: 'Free trial', price: 0, durationDays: 14 }).expect(201);
     await http.post('/platform/plans').set(auth(ownerToken)).send({ name: 'Hack', price: 0 }).expect(403);
+    const edited = await http.patch(`/platform/plans/${trial.body.id}`).set(auth(superToken))
+      .send({ name: 'Free trial', description: null, price: 0, currency: 'PKR', durationDays: 7, maxProducts: null, maxStaff: null, customDomain: false, features: ['7 days'], isActive: true, sortOrder: 0 })
+      .expect(200);
+    expect(edited.body).toMatchObject({ duration_days: 7, custom_domain: false, features: ['7 days'] });
+    await http.get(`/platform/plans/${trial.body.id}`).set(auth(superToken)).expect(200);
+    await http.patch(`/platform/plans/${trial.body.id}`).set(auth(ownerToken)).send({ price: 1 }).expect(403);
+    await http.delete(`/platform/plans/${trial.body.id}`).set(auth(superToken)).expect(204);
   });
 
   it('suspends stores automatically when the plan expires', async () => {
     await db.exec(`update stores set current_period_end = now() - interval '10 days' where id = $1`, [storeId]);
     const sweep = await http.post('/platform/admin/sweep').set(auth(superToken)).expect(201);
     expect(sweep.body.suspended).toBe(1);
-    await http.get('/catalog/products').set('x-store-host', 'ali-fashion.hkstore.test').expect(423);
+    await http.get('/catalog/products').set('x-store-host', 'ali-fashion.storekholo.test').expect(423);
     const halkon = await db.one(`select status from stores where slug = 'halkon'`);
     expect(halkon.status).toBe('active');
   });

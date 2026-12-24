@@ -1,7 +1,7 @@
 import { useLocation } from 'react-router';
 import { useStore } from '@/providers/StoreProvider';
 
-const SITE_URL = (import.meta.env.VITE_SITE_URL ?? 'https://hkstore.men').replace(/\/$/, '');
+const SITE_URL = (import.meta.env.VITE_SITE_URL ?? 'https://storekholo.pk').replace(/\/$/, '');
 
 interface SeoProps {
   title?: string;

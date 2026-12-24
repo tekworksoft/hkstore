@@ -74,7 +74,7 @@ export class EmailService implements OnModuleInit, OnModuleDestroy {
   private async brand(storeId: string | null) {
     if (!storeId) {
       const platform = await this.platform.get<{ name?: string }>('platform');
-      return { name: platform.name ?? 'HK Store', url: this.config.platformUrl };
+      return { name: platform.name ?? 'StoreKholo', url: this.config.platformUrl };
     }
     const row = await this.db.one<{ slug: string; custom_domain: string | null; domain_status: string }>(
       `select slug::text as slug, custom_domain::text as custom_domain, domain_status from stores where id = $1`,

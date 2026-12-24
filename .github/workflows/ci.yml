@@ -53,5 +53,5 @@ jobs:
       - run: npm test
       - run: npm run build
         env:
-          VITE_API_URL: https://api.hkstore.men
-          VITE_SITE_URL: https://hkstore.men
+          VITE_API_URL: https://api.storekholo.pk
+          VITE_SITE_URL: https://storekholo.pk

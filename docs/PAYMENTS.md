@@ -13,7 +13,7 @@ Enable gateways with `PAYMENT_PROVIDERS=manual,stripe`. The API refuses to start
 
 1. Create the account and complete activation in the business's registration country.
 2. Copy the *secret key* into `STRIPE_SECRET_KEY` on the API host. Use a restricted key with Checkout Sessions (write) and Refunds (write) permissions.
-3. In the Stripe dashboard, open Developers → Webhooks → Add endpoint with `https://api.hkstore.men/payments/webhooks/stripe` and these events:
+3. In the Stripe dashboard, open Developers → Webhooks → Add endpoint with `https://api.storekholo.pk/payments/webhooks/stripe` and these events:
    `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`.
 4. Copy the signing secret (`whsec_…`) into `STRIPE_WEBHOOK_SECRET`.
 

@@ -1,6 +1,6 @@
-# Halkon — commerce platform for hkstore.men
+# StoreKholo — multi-store commerce platform for storekholo.pk
 
-> **Multi-store:** HK Store is now a platform where anyone can open their own store, pay by bank transfer, Easypaisa or JazzCash, and get approved by the super admin. See [docs/MULTI_STORE.md](docs/MULTI_STORE.md).
+> **Multi-store:** StoreKholo is now a platform where anyone can open their own store, pay by bank transfer, Easypaisa or JazzCash, and get approved by the super admin. See [docs/MULTI_STORE.md](docs/MULTI_STORE.md).
 
 A complete, self-hosted e-commerce platform: a premium React storefront, a mini-Shopify admin, and a NestJS API on Supabase (Postgres, Auth, Storage), with Brevo email, pluggable payments and a Cloudflare edge.
 

@@ -18,8 +18,8 @@ insert into store.store_settings (key, value, is_public) values
 ('store', jsonb_build_object(
   'name', 'Halkon',
   'tagline', 'Made to be kept.',
-  'email', 'hello@hkstore.men',
-  'supportEmail', 'support@hkstore.men',
+  'email', 'hello@storekholo.pk',
+  'supportEmail', 'support@storekholo.pk',
   'phone', '',
   'address', '',
   'currency', 'USD',
@@ -87,7 +87,7 @@ insert into store.store_settings (key, value, is_public) values
   'returns', jsonb_build_object('title', 'Return and refund policy', 'body', E'Unworn, unwashed items in original packaging may be returned within 30 days of delivery.\n\nStart a return by contacting support with your order number. Once the return is received and inspected, refunds are issued to the original payment method within 5–10 business days.\n\nFinal-sale items and personalised goods cannot be returned unless faulty.'),
   'shipping', jsonb_build_object('title', 'Shipping policy', 'body', E'Orders are processed within 1–2 business days. Delivery estimates are shown at checkout for each shipping method.\n\nTracking details are emailed as soon as your order ships and are always available on the order tracking page.\n\nDuties and import taxes for international orders may be charged by the destination country.')
 ), true),
-('checkout', jsonb_build_object('guestCheckout', true, 'lowStockAlertEmail', 'ops@hkstore.men'), false)
+('checkout', jsonb_build_object('guestCheckout', true, 'lowStockAlertEmail', 'ops@storekholo.pk'), false)
 on conflict (store_id, key) do nothing;
 
 insert into store.shipping_methods (name, description, rate, free_over, min_days, max_days, countries, sort_order) values

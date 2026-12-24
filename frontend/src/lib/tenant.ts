@@ -6,7 +6,7 @@ const ACTIVE_KEY = 'hk.activeStore';
 
 export const ROOT_DOMAIN = (env.VITE_PLATFORM_ROOT_DOMAIN ?? 'localhost').toLowerCase();
 export const PLATFORM_URL = (env.VITE_PLATFORM_URL ?? 'http://localhost:5173').replace(/\/$/, '');
-export const PLATFORM_NAME = env.VITE_PLATFORM_NAME ?? 'HK Store';
+export const PLATFORM_NAME = env.VITE_PLATFORM_NAME ?? 'StoreKholo';
 
 const platformHosts = new Set(
   (env.VITE_PLATFORM_HOSTS ?? `localhost,127.0.0.1,${ROOT_DOMAIN},www.${ROOT_DOMAIN},${safeHost(PLATFORM_URL)}`)

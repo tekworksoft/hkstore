@@ -66,8 +66,8 @@ export class CrudService {
 
   get(config: CrudConfig, storeId: string | null, id: string) {
     return this.db.one(
-      `select ${config.select ?? '*'} from ${ident(config.table)} where id = $1 and ($2::uuid is null or store_id = $2)`,
-      [id, storeId],
+      `select ${config.select ?? '*'} from ${ident(config.table)} where id = $1${storeId ? ' and store_id = $2' : ''}`,
+      storeId ? [id, storeId] : [id],
       config.entity,
     );
   }
@@ -89,7 +89,7 @@ export class CrudService {
   }
 
   async remove(config: CrudConfig, storeId: string | null, id: string, actor: AuthUser, ip: string | null) {
-    await this.db.one(`delete from ${ident(config.table)} where id = $1 and ($2::uuid is null or store_id = $2) returning id`, [id, storeId], config.entity);
+    await this.db.one(`delete from ${ident(config.table)} where id = $1${storeId ? ' and store_id = $2' : ''} returning id`, storeId ? [id, storeId] : [id], config.entity);
     await this.audit.log({ storeId, actorId: actor.id, action: 'delete', entity: config.entity, entityId: id, ip });
   }
 
