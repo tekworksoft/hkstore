@@ -1,5 +1,7 @@
+import { storeHeaders, tenant } from './tenant';
+
 const API_URL = (import.meta.env.VITE_API_URL ?? 'http://localhost:4000').replace(/\/$/, '');
-const CART_KEY = 'halkon.cart';
+const CART_KEY = `hk.cart.${tenant.previewSlug ?? tenant.host}`;
 
 export class ApiError extends Error {
   constructor(
@@ -54,13 +56,14 @@ export function buildQuery(query?: RequestOptions['query']) {
 function messageFrom(body: any, status: number) {
   const message = Array.isArray(body?.message) ? body.message[0] : body?.message;
   if (typeof message === 'string' && message) return message.charAt(0).toUpperCase() + message.slice(1);
+  if (status === 423) return 'This store is not open right now.';
   if (status === 0) return 'We could not reach the store. Check your connection and try again.';
   if (status >= 500) return 'Something went wrong on our side. Please try again.';
   return 'The request could not be completed.';
 }
 
 export async function api<T = unknown>(path: string, options: RequestOptions = {}): Promise<T> {
-  const headers: Record<string, string> = { accept: 'application/json' };
+  const headers: Record<string, string> = { accept: 'application/json', ...storeHeaders() };
   const token = await tokenGetter();
   if (token) headers.authorization = `Bearer ${token}`;
   const cart = cartToken.get();

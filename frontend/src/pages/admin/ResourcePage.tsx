@@ -12,6 +12,7 @@ export interface ResourceConfig<T = Record<string, any>> {
   title: string;
   singular: string;
   endpoint: string;
+  base?: string;
   description?: string;
   columns: Column<T>[];
   fields: FieldDef[] | (() => FieldDef[]);
@@ -26,18 +27,18 @@ function cleanValues(values: FormValues, fields: FieldDef[]) {
 
 export function ResourcePage<T extends { id: string }>({ config }: { config: ResourceConfig<T> }) {
   const list = useListParams();
-  const { data, isPending } = useAdminList<T>(`/admin/${config.endpoint}`, list.query);
+  const { data, isPending } = useAdminList<T>(`/${config.base ?? 'admin'}/${config.endpoint}`, list.query);
   const [editing, setEditing] = useState<{ id?: string; values: FormValues } | null>(null);
   const [removing, setRemoving] = useState<T | null>(null);
   const fields = typeof config.fields === 'function' ? config.fields() : config.fields;
 
   const save = useAdminMutation<{ id?: string; values: FormValues }>(
-    ({ id, values }) => ({ path: id ? `/admin/${config.endpoint}/${id}` : `/admin/${config.endpoint}`, method: id ? 'PATCH' : 'POST', body: cleanValues(values, fields) }),
-    { success: `${config.singular} saved`, invalidate: [`/admin/${config.endpoint}`], onSuccess: () => setEditing(null) },
+    ({ id, values }) => ({ path: id ? `/${config.base ?? 'admin'}/${config.endpoint}/${id}` : `/${config.base ?? 'admin'}/${config.endpoint}`, method: id ? 'PATCH' : 'POST', body: cleanValues(values, fields) }),
+    { success: `${config.singular} saved`, invalidate: [`/${config.base ?? 'admin'}/${config.endpoint}`], onSuccess: () => setEditing(null) },
   );
-  const remove = useAdminMutation<string>((id) => ({ path: `/admin/${config.endpoint}/${id}`, method: 'DELETE' }), {
+  const remove = useAdminMutation<string>((id) => ({ path: `/${config.base ?? 'admin'}/${config.endpoint}/${id}`, method: 'DELETE' }), {
     success: `${config.singular} deleted`,
-    invalidate: [`/admin/${config.endpoint}`],
+    invalidate: [`/${config.base ?? 'admin'}/${config.endpoint}`],
     onSuccess: () => setRemoving(null),
   });
 

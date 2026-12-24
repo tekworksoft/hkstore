@@ -11,7 +11,7 @@ import { memoryStorage } from 'multer';
 import { AdminOnly, AuthUser, CurrentUser, Public, SuperAdminOnly } from '../../common/auth/auth.decorators';
 import { PageQueryDto } from '../../common/http/pagination';
 import { CurrentStore, StoreContext } from '../../common/store/store-context';
-import { MAX_UPLOAD_BYTES } from '../media/storage.service';
+import { MAX_UPLOAD_BYTES, StorageService } from '../media/storage.service';
 import { PlatformService } from './platform.service';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
@@ -168,7 +168,10 @@ export class StoreBillingController {
 @SuperAdminOnly()
 @Controller('platform/admin')
 export class SuperAdminController {
-  constructor(private readonly platform: PlatformService) {}
+  constructor(
+    private readonly platform: PlatformService,
+    private readonly storage: StorageService,
+  ) {}
 
   @Get('overview')
   overview() {
@@ -232,6 +235,14 @@ export class SuperAdminController {
   saveSetting(@Param('key') key: string, @Body() dto: SettingValueDto) {
     if (!['payment_methods', 'platform'].includes(key)) throw new BadRequestException('Unknown setting');
     return this.platform.setSetting(key, dto.value);
+  }
+
+  @Post('media')
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 } }))
+  upload(@UploadedFile() file: Express.Multer.File) {
+    if (!file) throw new BadRequestException('Attach an image file.');
+    return this.storage.storeImage('store-media', 'platform', file);
   }
 
   @Get('notifications')

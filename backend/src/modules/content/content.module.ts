@@ -54,7 +54,7 @@ export class StoreController {
   ) {}
 
   @Get('bootstrap')
-  @Header('Cache-Control', 'private, max-age=60')
+  @Header('Cache-Control', 'private, no-cache')
   async bootstrap(@CurrentStore() store: StoreContext) {
     const [settings, banners, categories, collections] = await Promise.all([
       this.settings.publicSettings(store.id),

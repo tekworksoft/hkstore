@@ -13,6 +13,7 @@ const dashboard = () => import('./Dashboard');
 const catalog = () => import('./Catalog');
 const sales = () => import('./Sales');
 const store = () => import('./StoreAdmin');
+const billing = () => import('./Billing');
 
 const Dashboard = named(dashboard, 'Dashboard');
 const Reports = named(dashboard, 'Reports');
@@ -29,6 +30,8 @@ const Settings = named(store, 'Settings');
 const EmailTemplates = named(store, 'EmailTemplates');
 const AuditLog = named(store, 'AuditLog');
 const Notifications = named(store, 'Notifications');
+const Billing = named(billing, 'Billing');
+const Domain = named(billing, 'Domain');
 
 function Categories() {
   return <ResourcePage config={useCategoryConfig()} />;
@@ -61,6 +64,8 @@ export function AdminApp() {
         <Route path="shipping" element={<ResourcePage config={shippingConfig} />} />
         <Route path="taxes" element={<ResourcePage config={taxConfig} />} />
         <Route path="settings" element={s(<Settings />)} />
+        <Route path="billing" element={s(<Billing />)} />
+        <Route path="domain" element={s(<Domain />)} />
         <Route path="emails" element={s(<EmailTemplates />)} />
         <Route path="audit" element={s(<AuditLog />)} />
         <Route path="notifications" element={s(<Notifications />)} />

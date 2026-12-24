@@ -1,7 +1,50 @@
 import { ReactNode } from 'react';
-import { Checkbox, Option, SelectField, TextArea, TextField } from './Field';
+import { useState } from 'react';
+import { api } from '@/lib/api';
+import { Checkbox, FieldShell, Option, SelectField, TextArea, TextField } from './Field';
+import { useToast } from './Feedback';
+import { Icon } from './Icon';
 
-export type FieldType = 'text' | 'textarea' | 'number' | 'money' | 'percent' | 'checkbox' | 'select' | 'datetime' | 'tags' | 'email' | 'url' | 'code';
+function ImageField({ def, value, onChange, error }: { def: FieldDef; value: string; onChange: (v: string) => void; error?: string }) {
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  const upload = async (file: File | undefined) => {
+    if (!file) return;
+    setBusy(true);
+    try {
+      const form = new FormData();
+      form.set('file', file);
+      const result = await api<{ url: string }>(def.uploadPath ?? '/admin/media', { method: 'POST', body: form });
+      onChange(result.url);
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <FieldShell label={def.label} hint={def.hint} error={error} className="span-all">
+      {() => (
+      <div className="image-field">
+        <div className="image-field-preview">{value ? <img src={value} alt="" /> : <Icon name="image" />}</div>
+        <div className="stack" style={{ '--stack-gap': '8px', flex: 1, minWidth: 0 } as React.CSSProperties}>
+          <input className="input input-sm" value={value} placeholder="https://…" onChange={(e) => onChange(e.target.value)} aria-label={`${def.label} URL`} />
+          <div className="cluster" style={{ '--cluster-gap': '8px' } as React.CSSProperties}>
+            <label className="btn btn-outline btn-sm" aria-busy={busy}>
+              {busy ? <span className="spinner" aria-hidden="true" /> : <Icon name="upload" size={16} />}
+              Upload
+              <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={(e) => upload(e.target.files?.[0])} />
+            </label>
+            {value && <button type="button" className="btn btn-ghost btn-sm" onClick={() => onChange('')}>Remove</button>}
+          </div>
+        </div>
+      </div>
+      )}
+    </FieldShell>
+  );
+}
+
+export type FieldType = 'text' | 'textarea' | 'number' | 'money' | 'percent' | 'checkbox' | 'select' | 'datetime' | 'tags' | 'email' | 'url' | 'code' | 'image' | 'color';
 
 export interface FieldDef {
   name: string;
@@ -16,6 +59,7 @@ export interface FieldDef {
   max?: number;
   step?: number;
   nullable?: boolean;
+  uploadPath?: string;
 }
 
 export type FormValues = Record<string, unknown>;
@@ -73,6 +117,19 @@ export function FormFields({ fields, values, onChange, errors = {} }: {
             const options = typeof def.options === 'function' ? def.options() : def.options ?? [];
             return <SelectField key={def.name} {...common} value={String(value ?? '')} required={def.required} options={options} placeholder={def.nullable || !def.required ? def.placeholder ?? '—' : undefined} onChange={(e) => set(e.target.value)} />;
           }
+          case 'image':
+            return <ImageField key={def.name} def={def} value={String(value ?? '')} onChange={(v) => onChange(def.name, v)} error={errors[def.name]} />;
+          case 'color':
+            return (
+              <FieldShell key={def.name} label={def.label} hint={def.hint} error={errors[def.name]}>
+                {(a11y) => (
+                  <div className="cluster" style={{ '--cluster-gap': '10px', flexWrap: 'nowrap' } as React.CSSProperties}>
+                    <input type="color" className="color-swatch" value={/^#[0-9a-f]{6}$/i.test(String(value ?? '')) ? String(value) : '#6d3bff'} onChange={(e) => onChange(def.name, e.target.value)} aria-label={def.label} />
+                    <input className="input" {...a11y} value={String(value ?? '')} placeholder="#6d3bff" onChange={(e) => onChange(def.name, e.target.value)} />
+                  </div>
+                )}
+              </FieldShell>
+            );
           case 'datetime':
             return <TextField key={def.name} {...common} type="datetime-local" value={toInputDate(value)} onChange={(e) => set(e.target.value)} />;
           case 'tags':

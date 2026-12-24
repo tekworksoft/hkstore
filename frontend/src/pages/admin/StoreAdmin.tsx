@@ -53,15 +53,23 @@ interface SectionDef {
 
 const SECTIONS: SectionDef[] = [
   {
+    key: 'branding', label: 'Branding', description: 'Your logo, browser icon and main colour. Changes appear on your storefront within a minute.',
+    fields: [
+      { name: 'logoUrl', label: 'Logo', type: 'image', span: true, hint: 'A wide PNG or SVG with a transparent background works best. Shown in the header and footer.' },
+      { name: 'faviconUrl', label: 'Browser icon (favicon)', type: 'image', span: true, hint: 'A square image, at least 64 × 64 pixels.' },
+      { name: 'primaryColor', label: 'Main colour', type: 'color', hint: 'Used for buttons, links and highlights.' },
+      { name: 'name', label: 'Site title', required: true, hint: 'Shown in the header when no logo is set, in emails and in the browser tab.' },
+      { name: 'tagline', label: 'Tagline' },
+    ],
+  },
+  {
     key: 'store', label: 'Store details', description: 'Name, contact details and currency shown across the storefront and emails.',
     fields: [
-      { name: 'name', label: 'Store name', required: true },
-      { name: 'tagline', label: 'Tagline' },
       { name: 'email', label: 'General email', type: 'email' },
       { name: 'supportEmail', label: 'Support email', type: 'email' },
       { name: 'phone', label: 'Phone' },
       { name: 'address', label: 'Business address', type: 'textarea' },
-      { name: 'currency', label: 'Currency (ISO 4217)', hint: 'Must match the API STORE_CURRENCY setting.' },
+      { name: 'currency', label: 'Currency (ISO 4217)', hint: 'For example PKR or USD. Applies to new orders.' },
       { name: 'locale', label: 'Locale', placeholder: 'en-US' },
       { name: 'country', label: 'Default country (ISO)', placeholder: 'US' },
     ],
@@ -107,7 +115,7 @@ const SECTIONS: SectionDef[] = [
   },
 ];
 
-function SettingsSection({ section, initial, isPublic, canEdit }: { section: SectionDef; initial: Row; isPublic: boolean; canEdit: boolean }) {
+function SettingsSection({ section, initial, isPublic, canEdit, storeValue }: { section: SectionDef; initial: Row; isPublic: boolean; canEdit: boolean; storeValue: Row }) {
   const [values, setValues] = useState<Row>(initial);
   const [json, setJson] = useState<Record<string, string>>({});
   const [jsonError, setJsonError] = useState<string | null>(null);
@@ -116,10 +124,14 @@ function SettingsSection({ section, initial, isPublic, canEdit }: { section: Sec
     setValues(initial);
     setJson(Object.fromEntries((section.json ?? []).map((j) => [j.name, JSON.stringify(initial[j.name] ?? [], null, 2)])));
   }, [initial, section]);
-  const save = useAdminMutation<Row>((value) => ({ path: `/admin/settings/${section.key}`, method: 'PUT', body: { value, isPublic } }), {
+  const target = section.key === 'branding' ? 'store' : section.key;
+  const save = useAdminMutation<Row>((value) => ({ path: `/admin/settings/${target}`, method: 'PUT', body: { value: section.key === 'branding' ? { ...storeValue, ...value } : value, isPublic } }), {
     success: `${section.label} saved`,
     invalidate: ['settings'],
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['bootstrap'] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['bootstrap'] });
+      queryClient.invalidateQueries({ queryKey: ['account'] });
+    },
   });
   const submit = () => {
     setJsonError(null);
@@ -134,7 +146,7 @@ function SettingsSection({ section, initial, isPublic, canEdit }: { section: Sec
     }
     save.mutate(parsed);
   };
-  const policies = (values as Record<string, { title: string; body: string }>) ?? {};
+  const policies = (section.policies ? (values as Record<string, { title: string; body: string }>) : {}) ?? {};
   return (
     <div className="stack">
       <p className="muted small">{section.description}</p>
@@ -170,7 +182,7 @@ function SettingsSection({ section, initial, isPublic, canEdit }: { section: Sec
 export function Settings() {
   const [params, setParams] = useSearchParams();
   const { isAdmin } = useAuth();
-  const active = params.get('tab') ?? 'store';
+  const active = params.get('tab') ?? 'branding';
   const { data, isPending } = useQuery({ queryKey: ['admin', 'settings'], queryFn: () => api<Record<string, { value: Row; isPublic: boolean }>>('/admin/settings') });
   const section = SECTIONS.find((s) => s.key === active) ?? SECTIONS[0];
   return (
@@ -179,7 +191,10 @@ export function Settings() {
       <div className="tabs" role="tablist">
         {SECTIONS.map((s) => <button key={s.key} role="tab" className="tab" aria-selected={s.key === section.key} onClick={() => setParams({ tab: s.key })}>{s.label}</button>)}
       </div>
-      {isPending ? <PageLoader /> : <SettingsSection key={section.key} section={section} initial={data?.[section.key]?.value ?? {}} isPublic={data?.[section.key]?.isPublic ?? section.key !== 'checkout'} canEdit={isAdmin} />}
+      {isPending ? <PageLoader /> : (() => {
+        const key = section.key === 'branding' ? 'store' : section.key;
+        return <SettingsSection key={section.key} section={section} initial={data?.[key]?.value ?? {}} storeValue={data?.store?.value ?? {}} isPublic={data?.[key]?.isPublic ?? key !== 'checkout'} canEdit={isAdmin} />;
+      })()}
     </>
   );
 }
@@ -302,7 +317,7 @@ export function Notifications() {
       {data?.items.length ? (
         <div className="card" style={{ padding: 0 }}>
           {data.items.map((n) => (
-            <Link key={n.id} to={n.link ?? '#'} className="spread" style={{ padding: '14px 18px', borderBottom: '1px solid var(--line)', textDecoration: 'none' }}>
+            <Link key={n.id} to={n.link ? (n.link.startsWith('/') ? n.link.replace(/^\/admin\/?/, '/admin/') : `/admin/${n.link}`) : '#'} className="spread" style={{ padding: '14px 18px', borderBottom: '1px solid var(--line)', textDecoration: 'none' }}>
               <span className="cluster">
                 <Icon name={n.type === 'low_stock' ? 'alert' : n.type === 'support' ? 'message' : 'box'} size={18} />
                 <span style={{ fontWeight: n.read_at ? 400 : 700 }}>{n.title}</span>

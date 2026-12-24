@@ -4,6 +4,7 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, 
 import { api, cartToken, setTokenGetter } from '@/lib/api';
 import { authConfigured, getSupabase, requireSupabase } from '@/lib/supabase';
 import { Profile } from '@/lib/types';
+import { isPlatform, storeKey, useActiveStore } from '@/lib/tenant';
 
 interface AuthContextValue {
   session: Session | null;
@@ -11,6 +12,7 @@ interface AuthContextValue {
   loading: boolean;
   isStaff: boolean;
   isAdmin: boolean;
+  isSuperAdmin: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string, fullName: string) => Promise<{ needsConfirmation: boolean }>;
   signOut: () => Promise<void>;
@@ -55,8 +57,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient]);
 
   const userId = session?.user.id;
+  const active = useActiveStore();
   const profileQuery = useQuery({
-    queryKey: ['account', 'me', userId],
+    queryKey: ['account', 'me', userId, storeKey(), active],
     queryFn: () => api<Profile>('/account/me'),
     enabled: Boolean(userId),
     staleTime: 60_000,
@@ -84,7 +87,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data, error } = await (await requireSupabase()).auth.signUp({
       email,
       password,
-      options: { data: { full_name: fullName }, emailRedirectTo: `${window.location.origin}/account` },
+      options: { data: { full_name: fullName }, emailRedirectTo: `${window.location.origin}${isPlatform ? '/stores' : '/account'}` },
     });
     if (error) throw new Error(error.message);
     if (data.session) await mergeCart();
@@ -115,6 +118,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loading: initializing || (Boolean(userId) && profileQuery.isPending),
       isStaff: profile?.role === 'staff' || profile?.role === 'admin',
       isAdmin: profile?.role === 'admin',
+      isSuperAdmin: profile?.platform_role === 'super_admin',
       signIn,
       signUp,
       signOut,

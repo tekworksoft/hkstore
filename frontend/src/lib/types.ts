@@ -97,7 +97,7 @@ export interface NavLink {
 }
 
 export interface StoreSettings {
-  store: { name: string; tagline: string; email: string; supportEmail: string; phone?: string; address?: string; currency: string; locale: string; country: string; social?: Record<string, string> };
+  store: { name: string; tagline: string; email: string; supportEmail: string; phone?: string; address?: string; currency: string; locale: string; country: string; social?: Record<string, string>; logoUrl?: string; faviconUrl?: string; primaryColor?: string };
   homepage: { heroEyebrow: string; heroTitle: string; heroSubtitle: string; heroCtaLabel: string; heroCtaLink: string; sections: string[]; values: { title: string; body: string }[] };
   navigation: { main: NavLink[]; footer: { title: string; links: NavLink[] }[] };
   seo: { title: string; titleTemplate: string; description: string; ogImage: string };
@@ -117,6 +117,7 @@ export interface Banner {
 }
 
 export interface Bootstrap {
+  store?: { id: string; slug: string; name: string; status: StoreStatus };
   settings: StoreSettings;
   banners: Banner[];
   categories: Category[];
@@ -227,9 +228,54 @@ export interface Profile {
   full_name: string | null;
   phone: string | null;
   role: 'customer' | 'staff' | 'admin';
+  platform_role: 'user' | 'super_admin';
   status: string;
   marketing_opt_in: boolean;
   group_name: string | null;
   group_discount: number | null;
   created_at: string;
+  stores: { id: string; slug: string; name: string; status: StoreStatus; role: 'owner' | 'staff' }[];
+}
+
+export type StoreStatus = 'pending_payment' | 'pending_review' | 'active' | 'suspended' | 'cancelled';
+
+export interface Plan {
+  id: string;
+  name: string;
+  description: string | null;
+  price: number;
+  currency: string;
+  duration_days: number;
+  max_products: number | null;
+  max_staff: number | null;
+  custom_domain: boolean;
+  features: string[];
+}
+
+export interface PaymentMethod {
+  id: string;
+  type: 'bank' | 'easypaisa' | 'jazzcash' | 'other';
+  title: string;
+  accountName?: string;
+  accountNumber?: string;
+  iban?: string;
+  bank?: string;
+  qrUrl?: string;
+  note?: string;
+}
+
+export interface OwnedStore {
+  id: string;
+  slug: string;
+  name: string;
+  status: StoreStatus;
+  current_period_end: string | null;
+  custom_domain: string | null;
+  domain_status: string;
+  role: 'owner' | 'staff';
+  plan_name: string | null;
+  product_count: number;
+  order_count: number;
+  storefrontUrl: string;
+  dashboardUrl: string;
 }

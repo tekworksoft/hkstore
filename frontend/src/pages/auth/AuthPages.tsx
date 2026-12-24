@@ -7,9 +7,10 @@ import { Alert } from '@/components/ui/Feedback';
 import { authConfigured } from '@/lib/supabase';
 import { useAuth } from '@/providers/AuthProvider';
 import { useStore } from '@/providers/StoreProvider';
+import { isPlatform, PLATFORM_NAME } from '@/lib/tenant';
 
 function safeNext(value: string | null) {
-  return value && value.startsWith('/') && !value.startsWith('//') ? value : '/account';
+  return value && value.startsWith('/') && !value.startsWith('//') ? value : isPlatform ? '/stores' : '/account';
 }
 
 function AuthShell({ title, subtitle, children }: { title: string; subtitle: ReactNode; children: ReactNode }) {
@@ -18,9 +19,18 @@ function AuthShell({ title, subtitle, children }: { title: string; subtitle: Rea
     <div className="auth-shell">
       <Seo title={title} noindex />
       <div className="auth-art">
-        <span className="eyebrow" style={{ color: 'rgb(244 240 232 / 0.6)' }}>{settings.store.name}</span>
-        <h2 className="display">Made to be <em>kept.</em></h2>
-        <p style={{ opacity: 0.7, maxWidth: '40ch' }}>Track orders, save addresses and keep a wishlist of the things worth owning.</p>
+        <span className="eyebrow" style={{ color: 'rgb(244 240 232 / 0.6)' }}>{isPlatform ? PLATFORM_NAME : settings.store.name}</span>
+        {isPlatform ? (
+          <>
+            <h2 className="display">Your store, <em>live today.</em></h2>
+            <p style={{ opacity: 0.7, maxWidth: '40ch' }}>One account runs all your stores: products, orders, customers, payments and your own domain.</p>
+          </>
+        ) : (
+          <>
+            <h2 className="display">Welcome to <em>{settings.store.name}.</em></h2>
+            <p style={{ opacity: 0.7, maxWidth: '40ch' }}>Track orders, save addresses and keep a wishlist of your favourite products.</p>
+          </>
+        )}
       </div>
       <div className="auth-form">
         <div className="stack" style={{ width: 'min(100%, 400px)', '--stack-gap': 'var(--space-5)' } as React.CSSProperties}>
@@ -148,7 +158,7 @@ export function ResetPassword() {
     if (password.length < 8) throw new Error('Use at least 8 characters.');
     if (password !== confirm) throw new Error('The passwords do not match.');
     await updatePassword(password);
-    navigate('/account', { replace: true });
+    navigate(isPlatform ? '/stores' : '/account', { replace: true });
   });
   return (
     <AuthShell title="Choose a new password" subtitle="Open this page from the link in your reset email.">

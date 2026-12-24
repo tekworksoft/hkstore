@@ -5,6 +5,8 @@ import { api, cartToken } from '@/lib/api';
 import { Cart } from '@/lib/types';
 import { useToast } from '@/components/ui/Feedback';
 import { useAuth } from './AuthProvider';
+import { useStore } from './StoreProvider';
+import { isPlatform } from '@/lib/tenant';
 
 interface CartContextValue {
   cart: Cart | undefined;
@@ -24,7 +26,8 @@ const CartContext = createContext<CartContextValue | null>(null);
 
 export function CartProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
-  const { session } = useAuth();
+  const { session, isStaff } = useAuth();
+  const { store } = useStore();
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const key = ['cart', session?.user.id ?? 'guest'];
@@ -33,6 +36,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     queryKey: key,
     queryFn: () => api<Cart>('/cart'),
     staleTime: 30_000,
+    enabled: !isPlatform && Boolean(store) && (store!.status === 'active' || isStaff),
   });
 
   const mutation = useMutation({

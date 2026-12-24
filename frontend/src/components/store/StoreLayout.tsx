@@ -4,6 +4,9 @@ import { track } from '@/lib/analytics';
 import { useAuth } from '@/providers/AuthProvider';
 import { useCart } from '@/providers/CartProvider';
 import { useStore } from '@/providers/StoreProvider';
+import { dashboardUrl, PLATFORM_NAME, PLATFORM_URL } from '@/lib/tenant';
+import { Seo } from '../Seo';
+import { PageLoader } from '../ui/Feedback';
 import { useTheme } from '@/providers/ThemeProvider';
 import { Logo } from '../ui/Display';
 import { Icon } from '../ui/Icon';
@@ -12,7 +15,7 @@ import { CartDrawer } from './CartDrawer';
 import { SearchDialog } from './SearchDialog';
 
 function Header({ onMenu, onSearch }: { onMenu: () => void; onSearch: () => void }) {
-  const { settings, categoryTree } = useStore();
+  const { settings, categoryTree, store } = useStore();
   const { count, setOpen } = useCart();
   const { session, isStaff } = useAuth();
   const { resolved, toggle } = useTheme();
@@ -57,7 +60,7 @@ function Header({ onMenu, onSearch }: { onMenu: () => void; onSearch: () => void
           ))}
         </nav>
         <Link to="/" className="header-brand" aria-label={`${settings.store.name} home`}>
-          <Logo />
+          <Logo name={settings.store.name} src={settings.store.logoUrl} />
         </Link>
         <div className="header-actions">
           <button className="icon-btn" onClick={onSearch} aria-label="Search">
@@ -67,9 +70,9 @@ function Header({ onMenu, onSearch }: { onMenu: () => void; onSearch: () => void
             <Icon name={resolved === 'dark' ? 'sun' : 'moon'} />
           </button>
           {isStaff && (
-            <Link to="/admin" className="icon-btn hide-mobile" aria-label="Admin dashboard">
+            <a href={dashboardUrl(store?.slug ?? '')} className="icon-btn hide-mobile" aria-label="Store dashboard">
               <Icon name="grid" />
-            </Link>
+            </a>
           )}
           <Link to={session ? '/account' : '/login'} className="icon-btn hide-mobile" aria-label={session ? 'Your account' : 'Sign in'}>
             <Icon name="user" />
@@ -108,7 +111,7 @@ function Header({ onMenu, onSearch }: { onMenu: () => void; onSearch: () => void
 }
 
 function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { settings, categoryTree } = useStore();
+  const { settings, categoryTree, store } = useStore();
   const { session, isStaff } = useAuth();
   const { resolved, toggle } = useTheme();
   return (
@@ -140,7 +143,7 @@ function MobileMenu({ open, onClose }: { open: boolean; onClose: () => void }) {
           <Link to={session ? '/account' : '/login'} onClick={onClose} className="cluster"><Icon name="user" size={18} />{session ? 'Your account' : 'Sign in or create account'}</Link>
           {session && <Link to="/account/wishlist" onClick={onClose} className="cluster"><Icon name="heart" size={18} />Wishlist</Link>}
           <Link to="/track" onClick={onClose} className="cluster"><Icon name="truck" size={18} />Track an order</Link>
-          {isStaff && <Link to="/admin" onClick={onClose} className="cluster"><Icon name="grid" size={18} />Admin dashboard</Link>}
+          {isStaff && <a href={dashboardUrl(store?.slug ?? '')} className="cluster"><Icon name="grid" size={18} />Store dashboard</a>}
           <button className="link-btn cluster" style={{ textDecoration: 'none', fontWeight: 400 }} onClick={toggle}>
             <Icon name={resolved === 'dark' ? 'sun' : 'moon'} size={18} />
             {resolved === 'dark' ? 'Light theme' : 'Dark theme'}
@@ -159,8 +162,8 @@ function Footer() {
       <div className="container-wide">
         <div className="footer-grid">
           <div className="footer-brand">
-            <Logo />
-            <p className="muted">{settings.store.tagline} Considered essentials in honest materials, chosen to wear in rather than wear out.</p>
+            <Logo name={settings.store.name} src={settings.store.logoUrl} />
+            {settings.store.tagline && <p className="muted">{settings.store.tagline}</p>}
             {settings.store.supportEmail && (
               <a href={`mailto:${settings.store.supportEmail}`} className="small">{settings.store.supportEmail}</a>
             )}
@@ -181,14 +184,63 @@ function Footer() {
         <div className="footer-wordmark" aria-hidden="true">{settings.store.name}</div>
         <div className="footer-bottom spread tiny muted">
           <span>© {year} {settings.store.name}. All rights reserved.</span>
-          <span>Secure checkout · Card details never touch our servers</span>
+          <a href={PLATFORM_URL} className="muted">Powered by {PLATFORM_NAME}</a>
         </div>
       </div>
     </footer>
   );
 }
 
+function StoreGate({ children }: { children: React.ReactNode }) {
+  const { store, missing, settings, ready } = useStore();
+  const { isStaff, loading } = useAuth();
+  if (!ready || loading) return <PageLoader />;
+  if (missing) {
+    return (
+      <div className="store-gate">
+        <Seo title="Store not found" noindex />
+        <Logo />
+        <h1 className="h2">This store does not exist</h1>
+        <p className="muted">Check the address, or open your own store in a few minutes.</p>
+        <a className="btn" href={PLATFORM_URL}>Visit {PLATFORM_NAME}</a>
+      </div>
+    );
+  }
+  if (store && store.status !== 'active' && !isStaff) {
+    return (
+      <div className="store-gate">
+        <Seo title="Opening soon" noindex />
+        <Logo name={settings.store.name} src={settings.store.logoUrl} />
+        <h1 className="h2">{store.status === 'suspended' ? 'This store is closed for now' : 'Opening soon'}</h1>
+        <p className="muted">{store.status === 'suspended' ? `${store.name} is temporarily unavailable. Please check back later.` : `${store.name} is getting ready. Please check back soon.`}</p>
+        <Link to="/login" className="small">Store owner? Sign in</Link>
+      </div>
+    );
+  }
+  return <>{children}</>;
+}
+
+function OwnerBar() {
+  const { store } = useStore();
+  const { isStaff } = useAuth();
+  if (!store || !isStaff || store.status === 'active') return null;
+  return (
+    <div className="owner-bar">
+      Only you can see this store. It opens to shoppers once {store.status === 'suspended' ? 'it is reactivated' : 'your payment is approved'}.
+      <a href={dashboardUrl(store.slug, 'billing')}>Go to billing</a>
+    </div>
+  );
+}
+
 export function StoreLayout() {
+  return (
+    <StoreGate>
+      <StoreShell />
+    </StoreGate>
+  );
+}
+
+function StoreShell() {
   const { banners } = useStore();
   const [menu, setMenu] = useState(false);
   const [search, setSearch] = useState(false);
@@ -214,6 +266,7 @@ export function StoreLayout() {
   return (
     <>
       <a href="#main" className="skip-link">Skip to content</a>
+      <OwnerBar />
       {announcement && (
         <div className="announcement">
           {announcement.link_url ? <Link to={announcement.link_url}>{announcement.title}</Link> : announcement.title}

@@ -1,12 +1,14 @@
-import { lazy, ReactNode, Suspense } from 'react';
-import { createBrowserRouter, RouterProvider } from 'react-router';
+import { lazy, ReactNode, Suspense, useEffect } from 'react';
+import { createBrowserRouter, Navigate, RouterProvider, useParams } from 'react-router';
+import { activeStore, dashboardUrl, isPlatform } from '@/lib/tenant';
+import { useStore } from '@/providers/StoreProvider';
 import { StoreLayout } from '@/components/store/StoreLayout';
 import { PageLoader } from '@/components/ui/Feedback';
 import Home from '@/pages/store/Home';
 import Shop from '@/pages/store/Shop';
 import { NotFound } from '@/pages/store/NotFound';
 
-const page = <T extends Record<string, React.ComponentType<any>>>(loader: () => Promise<T>, name: keyof T) =>
+const page = <T extends Record<string, any>>(loader: () => Promise<T>, name: keyof T) =>
   lazy(() => loader().then((m) => ({ default: m[name] as React.ComponentType<any> })));
 
 const Product = lazy(() => import('@/pages/store/Product'));
@@ -38,10 +40,56 @@ const AccountWishlist = page(account, 'AccountWishlist');
 const AccountNotifications = page(account, 'AccountNotifications');
 const AccountSupport = page(account, 'AccountSupport');
 const AdminApp = page(admin, 'AdminApp');
+const platformSite = () => import('@/pages/platform/PlatformSite');
+const PlatformLayout = page(platformSite, 'PlatformLayout');
+const Landing = page(platformSite, 'Landing');
+const StartStore = page(platformSite, 'StartStore');
+const MyStores = page(platformSite, 'MyStores');
+const SuperAdminApp = page(() => import('@/pages/platform/SuperAdmin'), 'SuperAdminApp');
 
 const s = (node: ReactNode) => <Suspense fallback={<PageLoader />}>{node}</Suspense>;
 
-const router = createBrowserRouter([
+function DashboardEntry() {
+  const params = useParams();
+  const slug = params.slug!.toLowerCase();
+  activeStore.set(slug);
+  return <Navigate to={`/admin${params['*'] ? `/${params['*']}` : ''}`} replace />;
+}
+
+function ToDashboard() {
+  const { store } = useStore();
+  const rest = useParams()['*'];
+  useEffect(() => {
+    if (store) window.location.replace(dashboardUrl(store.slug, rest ?? ''));
+  }, [store, rest]);
+  return <PageLoader />;
+}
+
+const authRoutes = [
+  { path: 'login', element: s(<Login />) },
+  { path: 'register', element: s(<Register />) },
+  { path: 'forgot-password', element: s(<ForgotPassword />) },
+  { path: 'reset-password', element: s(<ResetPassword />) },
+];
+
+const platformRouter = () => createBrowserRouter([
+  {
+    path: '/',
+    element: s(<PlatformLayout />),
+    children: [
+      { index: true, element: s(<Landing />) },
+      { path: 'start', element: s(<StartStore />) },
+      { path: 'stores', element: s(<MyStores />) },
+      ...authRoutes,
+      { path: '*', element: <NotFound /> },
+    ],
+  },
+  { path: '/dashboard/:slug/*', element: <DashboardEntry /> },
+  { path: '/admin/*', element: s(<AdminApp />) },
+  { path: '/platform/*', element: s(<SuperAdminApp />) },
+]);
+
+const storeRouter = () => createBrowserRouter([
   {
     path: '/',
     element: <StoreLayout />,
@@ -61,10 +109,7 @@ const router = createBrowserRouter([
       { path: 'faq', element: s(<Faq />) },
       { path: 'contact', element: s(<Contact />) },
       { path: 'policies/:slug', element: s(<Policy />) },
-      { path: 'login', element: s(<Login />) },
-      { path: 'register', element: s(<Register />) },
-      { path: 'forgot-password', element: s(<ForgotPassword />) },
-      { path: 'reset-password', element: s(<ResetPassword />) },
+      ...authRoutes,
       {
         path: 'account',
         element: s(<AccountLayout />),
@@ -81,8 +126,10 @@ const router = createBrowserRouter([
       { path: '*', element: <NotFound /> },
     ],
   },
-  { path: '/admin/*', element: s(<AdminApp />) },
+  { path: '/admin/*', element: <ToDashboard /> },
 ]);
+
+const router = isPlatform ? platformRouter() : storeRouter();
 
 export function App() {
   return <RouterProvider router={router} />;

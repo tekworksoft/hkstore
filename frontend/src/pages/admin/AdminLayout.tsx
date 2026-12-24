@@ -1,12 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router';
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { Seo } from '@/components/Seo';
 import { Logo } from '@/components/ui/Display';
 import { EmptyState, PageLoader } from '@/components/ui/Feedback';
 import { Icon, IconName } from '@/components/ui/Icon';
 import { ButtonLink } from '@/components/ui/Button';
 import { api } from '@/lib/api';
+import { activeStore, storefrontUrl, useActiveStore } from '@/lib/tenant';
+import { useStore } from '@/providers/StoreProvider';
 import { useAuth } from '@/providers/AuthProvider';
 import { useTheme } from '@/providers/ThemeProvider';
 import '@/styles/admin.css';
@@ -50,8 +52,10 @@ const NAV: { label: string; items: NavItem[] }[] = [
   {
     label: 'Store',
     items: [
+      { to: '/admin/billing', label: 'Plan and billing', icon: 'card', adminOnly: true },
+      { to: '/admin/domain', label: 'Domain', icon: 'globe', adminOnly: true },
       { to: '/admin/shipping', label: 'Shipping', icon: 'truck' },
-      { to: '/admin/taxes', label: 'Taxes', icon: 'globe', adminOnly: true },
+      { to: '/admin/taxes', label: 'Taxes', icon: 'percent', adminOnly: true },
       { to: '/admin/settings', label: 'Settings', icon: 'settings' },
       { to: '/admin/emails', label: 'Email templates', icon: 'mail' },
       { to: '/admin/audit', label: 'Audit log', icon: 'shield', adminOnly: true },
@@ -60,12 +64,15 @@ const NAV: { label: string; items: NavItem[] }[] = [
 ];
 
 export function AdminLayout() {
-  const { session, loading, isStaff, isAdmin, profile, signOut } = useAuth();
+  const { session, loading, isStaff, isAdmin, isSuperAdmin, profile, signOut } = useAuth();
   const { resolved, toggle } = useTheme();
   const location = useLocation();
+  const navigate = useNavigate();
+  const slug = useActiveStore();
+  const { store, settings } = useStore();
   const [open, setOpen] = useState(false);
   const notifications = useQuery({
-    queryKey: ['admin', 'notifications'],
+    queryKey: ['admin', 'notifications', slug],
     queryFn: () => api<{ unread: number }>('/admin/notifications', { query: { pageSize: 1 } }),
     enabled: isStaff,
     refetchInterval: 60_000,
@@ -73,27 +80,40 @@ export function AdminLayout() {
 
   useEffect(() => setOpen(false), [location.pathname]);
 
+  if (!slug) return <Navigate to="/stores" replace />;
   if (loading) return <PageLoader />;
-  if (!session) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />;
+  if (!session) return <Navigate to={`/login?next=${encodeURIComponent(`/dashboard/${slug}${location.pathname.replace(/^\/admin/, '')}`)}`} replace />;
   if (!isStaff) {
     return (
       <div className="container section">
-        <EmptyState icon="shield" title="Staff access required" action={<ButtonLink to="/">Return to store</ButtonLink>}>
-          This area is restricted to store staff. If you believe you should have access, ask an administrator to update your role.
+        <EmptyState icon="shield" title="You do not have access to this store" action={<ButtonLink to="/stores">Go to my stores</ButtonLink>}>
+          Ask the store owner to add you as staff, or open one of your own stores.
         </EmptyState>
       </div>
     );
   }
+  const stores = profile?.stores ?? [];
+  const switchStore = (next: string) => {
+    if (next === '__new') return navigate('/start');
+    activeStore.set(next);
+    navigate('/admin');
+  };
 
   return (
     <div className="admin">
-      <Seo title="Admin" noindex />
+      <Seo title="Dashboard" noindex />
       {open && <div className="overlay" onClick={() => setOpen(false)} />}
       <aside className="admin-sidebar" data-open={open} aria-label="Admin navigation">
         <Link to="/admin" className="admin-brand">
-          <Logo />
-          <span className="badge">Admin</span>
+          <Logo name={settings.store.name || store?.name} src={settings.store.logoUrl} />
         </Link>
+        {(stores.length > 1 || isSuperAdmin) && (
+          <select className="select admin-store-switch" aria-label="Switch store" value={slug} onChange={(e) => switchStore(e.target.value)}>
+            {!stores.some((s) => s.slug === slug) && <option value={slug}>{store?.name ?? slug}</option>}
+            {stores.map((s) => <option key={s.slug} value={s.slug}>{s.name}</option>)}
+            <option value="__new">+ New store</option>
+          </select>
+        )}
         <nav className="admin-nav">
           {NAV.map((group) => (
             <div key={group.label}>
@@ -108,7 +128,9 @@ export function AdminLayout() {
           ))}
         </nav>
         <div style={{ marginTop: 'auto' }} className="admin-nav">
-          <Link to="/"><Icon name="external" size={18} />View store</Link>
+          <a href={storefrontUrl(slug)} target="_blank" rel="noreferrer"><Icon name="external" size={18} />View store</a>
+          <Link to="/stores"><Icon name="grid" size={18} />All my stores</Link>
+          {isSuperAdmin && <Link to="/platform"><Icon name="shield" size={18} />Super admin</Link>}
           <button className="link-btn cluster" style={{ padding: '9px 12px', textDecoration: 'none', fontWeight: 600, fontSize: 'var(--step--1)' }} onClick={signOut}>
             <Icon name="logout" size={18} />Sign out
           </button>
@@ -118,7 +140,7 @@ export function AdminLayout() {
         <div className="admin-topbar">
           <div className="cluster">
             <button className="icon-btn admin-mobile-toggle" onClick={() => setOpen(true)} aria-label="Open navigation"><Icon name="menu" /></button>
-            <span className="small muted hide-mobile">Signed in as <strong>{profile?.email}</strong> · {profile?.role}</span>
+            <span className="small muted hide-mobile">Signed in as <strong>{profile?.email}</strong> · {profile?.role === 'admin' ? 'owner' : profile?.role}</span>
           </div>
           <div className="cluster" style={{ '--cluster-gap': '4px' } as React.CSSProperties}>
             <button className="icon-btn" onClick={toggle} aria-label="Toggle theme"><Icon name={resolved === 'dark' ? 'sun' : 'moon'} /></button>
@@ -129,6 +151,17 @@ export function AdminLayout() {
           </div>
         </div>
         <main className="admin-content" id="main">
+          {store && store.status !== 'active' && !location.pathname.startsWith('/admin/billing') && (
+            <div className="admin-status-bar" data-status={store.status}>
+              <span>
+                {store.status === 'pending_payment' && 'Your store is not open to shoppers yet. Pay for your plan to open it.'}
+                {store.status === 'pending_review' && 'We are verifying your payment. Your store opens as soon as it is approved.'}
+                {store.status === 'suspended' && 'Your store is closed to shoppers. Renew your plan to reopen it.'}
+                {store.status === 'cancelled' && 'This store has been cancelled.'}
+              </span>
+              {isAdmin && store.status !== 'pending_review' && <Link to="/admin/billing" className="btn btn-sm btn-accent">Go to billing</Link>}
+            </div>
+          )}
           <Outlet />
         </main>
       </div>

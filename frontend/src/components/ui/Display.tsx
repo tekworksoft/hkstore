@@ -1,3 +1,4 @@
+import { PLATFORM_NAME } from '@/lib/tenant';
 import { useId } from 'react';
 import { Link } from 'react-router';
 import { hashHue, money, percentOff } from '@/lib/format';
@@ -134,8 +135,15 @@ export function Pagination({ page, pageCount, onPage }: { page: number; pageCoun
   );
 }
 
-export function Logo({ className, compact }: { className?: string; compact?: boolean }) {
+export function Logo({ className, compact, name = PLATFORM_NAME, src }: { className?: string; compact?: boolean; name?: string; src?: string | null }) {
   const gradientId = useId();
+  if (src) {
+    return (
+      <span className={['logo', className].filter(Boolean).join(' ')}>
+        <img className="logo-image" src={src} alt={name} height={36} />
+      </span>
+    );
+  }
   return (
     <span className={['logo', className].filter(Boolean).join(' ')}>
       <svg className="logo-mark" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
@@ -147,9 +155,9 @@ export function Logo({ className, compact }: { className?: string; compact?: boo
           </linearGradient>
         </defs>
         <rect x="1" y="1" width="30" height="30" rx="10" fill={`url(#${gradientId})`} />
-        <path d="M10 8.5v15M10 16h6.5M16.5 8.5v15M16.5 16 23 8.5M18.6 18.2 23 23.5" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" fill="none" />
+        <text x="16" y="21.5" textAnchor="middle" fontSize="15" fontWeight="800" fill="#fff" fontFamily="inherit">{name.trim().charAt(0).toUpperCase() || 'H'}</text>
       </svg>
-      {!compact && <span className="logo-word">Halkon</span>}
+      {!compact && <span className="logo-word">{name}</span>}
     </span>
   );
 }

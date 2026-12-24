@@ -150,7 +150,7 @@ export class PlatformService implements OnModuleInit, OnModuleDestroy {
          from subscription_payments sp left join plans p on p.id = sp.plan_id where sp.store_id = $1 order by sp.created_at desc`,
         [store.id],
       ),
-      this.db.many(`select id, name, description, price, currency, duration_days, features from plans where is_active order by sort_order, price`),
+      this.db.many(`select id, name, description, price, currency, duration_days, max_products, custom_domain, features from plans where is_active order by sort_order, price`),
       this.paymentMethods(),
     ]);
     return { store: details, payments, plans, paymentMethods: methods };
