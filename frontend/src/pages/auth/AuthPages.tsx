@@ -1,7 +1,7 @@
 import { FormEvent, ReactNode, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { Seo } from '@/components/Seo';
-import { Button } from '@/components/ui/Button';
+import { Button, ButtonLink } from '@/components/ui/Button';
 import { Checkbox, TextField } from '@/components/ui/Field';
 import { Alert } from '@/components/ui/Feedback';
 import { authConfigured } from '@/lib/supabase';
@@ -180,26 +180,80 @@ export function ForgotPassword() {
   );
 }
 
+function linkError() {
+  const params = new URLSearchParams(window.location.search);
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+  const code = params.get('error_code') ?? hash.get('error_code');
+  const description = params.get('error_description') ?? hash.get('error_description');
+  if (!code && !description) return null;
+  return code === 'otp_expired' || /expired|invalid/i.test(description ?? '') ? 'This link has expired or was already used. Links work once and only the newest email is valid.' : (description ?? 'This link could not be used.');
+}
+
 export function ResetPassword() {
-  const { updatePassword, session } = useAuth();
+  const { updatePassword, verifyEmailLink, session } = useAuth();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const tokenHash = params.get('token_hash');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [failed] = useState(linkError);
   const { error, loading, submit } = useSubmit(async () => {
     if (password.length < 8) throw new Error('Use at least 8 characters.');
     if (password !== confirm) throw new Error('The passwords do not match.');
+    if (!session && tokenHash) await verifyEmailLink(tokenHash, 'recovery');
     await updatePassword(password);
     navigate(isPlatform ? '/stores' : '/account', { replace: true });
   });
+  const ready = Boolean(session || tokenHash);
   return (
     <AuthShell title="Choose a new password" subtitle="Open this page from the link in your reset email.">
-      {!session && <Alert kind="info">Waiting for a valid reset link. If this persists, request a new one.</Alert>}
-      <form className="stack" onSubmit={submit}>
-        {error && <Alert kind="danger">{error}</Alert>}
-        <TextField label="New password" type="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
-        <TextField label="Confirm password" type="password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} />
-        <Button type="submit" size="lg" block loading={loading} disabled={!session}>Update password</Button>
-      </form>
+      {failed && !session ? (
+        <div className="stack">
+          <Alert kind="danger">{failed}</Alert>
+          <ButtonLink to="/forgot-password" block size="lg">Send me a new reset link</ButtonLink>
+        </div>
+      ) : (
+        <form className="stack" onSubmit={submit}>
+          {!ready && <Alert kind="info">Checking your reset link… If nothing happens, <Link to="/forgot-password">request a new one</Link>.</Alert>}
+          {error && <Alert kind="danger">{error} {/expired|used/i.test(error) && <Link to="/forgot-password">Request a new link</Link>}</Alert>}
+          <TextField label="New password" type="password" autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+          <TextField label="Confirm password" type="password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+          <Button type="submit" size="lg" block loading={loading} disabled={!ready}>Update password</Button>
+        </form>
+      )}
+    </AuthShell>
+  );
+}
+
+const CONFIRM_TYPES = ['signup', 'email', 'invite', 'magiclink', 'email_change'] as const;
+
+export function ConfirmEmail() {
+  const { verifyEmailLink, session } = useAuth();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const next = safeNext(params.get('next'));
+  const tokenHash = params.get('token_hash');
+  const type = (CONFIRM_TYPES as readonly string[]).includes(params.get('type') ?? '') ? (params.get('type') as (typeof CONFIRM_TYPES)[number]) : 'email';
+  const [failed] = useState(linkError);
+  const { error, loading, submit } = useSubmit(async () => {
+    if (tokenHash) await verifyEmailLink(tokenHash, type);
+    navigate(next, { replace: true });
+  });
+  if (session && !tokenHash && !failed) return <Navigate to={next} replace />;
+  return (
+    <AuthShell title="Confirm your email" subtitle="One click and your account is ready.">
+      {failed || (!tokenHash && !session) ? (
+        <div className="stack">
+          <Alert kind="danger">{failed ?? 'This confirmation link is incomplete.'}</Alert>
+          <p className="small muted">If you already confirmed, just sign in. Otherwise sign in and we will offer to send a new link.</p>
+          <ButtonLink to={`/login?next=${encodeURIComponent(next)}`} block size="lg">Go to sign in</ButtonLink>
+        </div>
+      ) : (
+        <form className="stack" onSubmit={submit}>
+          {error && <Alert kind="danger">{error} <Link to={`/login?next=${encodeURIComponent(next)}`}>Sign in</Link></Alert>}
+          <Button type="submit" size="lg" block loading={loading}>Confirm my email</Button>
+        </form>
+      )}
     </AuthShell>
   );
 }

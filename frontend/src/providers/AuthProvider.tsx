@@ -19,6 +19,7 @@ interface AuthContextValue {
   signOut: () => Promise<void>;
   sendPasswordReset: (email: string) => Promise<void>;
   updatePassword: (password: string) => Promise<void>;
+  verifyEmailLink: (tokenHash: string, type: 'signup' | 'email' | 'recovery' | 'invite' | 'magiclink' | 'email_change') => Promise<void>;
   refreshProfile: () => void;
 }
 
@@ -84,7 +85,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await mergeCart();
   }, [mergeCart]);
 
-  const redirectFor = (next?: string) => `${window.location.origin}${next && next.startsWith('/') && !next.startsWith('//') ? next : isPlatform ? '/stores' : '/account'}`;
+  const redirectFor = (next?: string) => `${window.location.origin}/auth/confirm?next=${encodeURIComponent(next && next.startsWith('/') && !next.startsWith('//') ? next : isPlatform ? '/stores' : '/account')}`;
 
   const signUp = useCallback(async (email: string, password: string, fullName: string, next?: string) => {
     const { data, error } = await (await requireSupabase()).auth.signUp({
@@ -110,13 +111,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient]);
 
   const sendPasswordReset = useCallback(async (email: string) => {
-    const { error } = await (await requireSupabase()).auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/reset-password` });
+    const { error } = await (await requireSupabase()).auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/reset-password?via=email` });
     if (error) throw new Error(error.message);
   }, []);
 
   const updatePassword = useCallback(async (password: string) => {
     const { error } = await (await requireSupabase()).auth.updateUser({ password });
     if (error) throw new Error(error.message);
+  }, []);
+
+  const verifyEmailLink = useCallback(async (tokenHash: string, type: 'signup' | 'email' | 'recovery' | 'invite' | 'magiclink' | 'email_change') => {
+    const { error } = await (await requireSupabase()).auth.verifyOtp({ token_hash: tokenHash, type });
+    if (error) throw new Error(/expired|invalid/i.test(error.message) ? 'This link has expired or was already used. Request a new one below.' : error.message);
   }, []);
 
   const value = useMemo<AuthContextValue>(() => {
@@ -134,6 +140,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signOut,
       sendPasswordReset,
       updatePassword,
+      verifyEmailLink,
       refreshProfile: () => void profileQuery.refetch(),
     };
   }, [session, profileQuery, initializing, userId, signIn, signUp, signOut, sendPasswordReset, updatePassword]);

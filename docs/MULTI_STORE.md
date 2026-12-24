@@ -55,3 +55,16 @@ Frontend: `VITE_PLATFORM_URL=https://hkstore.men`, `VITE_PLATFORM_ROOT_DOMAIN=hk
 ## How isolation works
 
 Every store-owned table has a `store_id`. The API finds the store from the `x-store-host` header (storefronts) or `x-store-slug` (dashboards), checks the signed-in user's role in that store, and filters every query by that store. Super admins can open any store. The end-to-end test `backend/test/platform.e2e-spec.ts` checks that one store cannot read or change another store's data.
+
+## Email links that survive link scanners (recommended)
+
+Gmail, Outlook, antivirus tools and Brevo click tracking can open links in an email before the person does. Supabase links work only once, so the person then sees "Email link is invalid or has expired" (`otp_expired`). To avoid this, make the links open our page first and only use the token when the person clicks a button.
+
+In **Supabase → Authentication → Emails → Templates**:
+
+* **Confirm signup**: change the link to `{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=email`
+* **Reset password**: change the link to `{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=recovery`
+
+For example: `<a href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=recovery">Reset my password</a>`.
+
+These only work when the site's address is allowed under **Authentication → URL Configuration → Redirect URLs** (for example `http://localhost:5173/**`, `http://*.localhost:5173/**`, `https://hkstore.men/**`, `https://*.hkstore.men/**`). Also turn off click tracking for transactional email in Brevo if it is on.

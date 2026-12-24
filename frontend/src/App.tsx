@@ -31,6 +31,7 @@ const Login = page(auth, 'Login');
 const Register = page(auth, 'Register');
 const ForgotPassword = page(auth, 'ForgotPassword');
 const ResetPassword = page(auth, 'ResetPassword');
+const ConfirmEmail = page(auth, 'ConfirmEmail');
 const AccountLayout = page(account, 'AccountLayout');
 const AccountOverview = page(account, 'AccountOverview');
 const AccountOrders = page(account, 'AccountOrders');
@@ -70,6 +71,7 @@ const authRoutes = [
   { path: 'register', element: s(<Register />) },
   { path: 'forgot-password', element: s(<ForgotPassword />) },
   { path: 'reset-password', element: s(<ResetPassword />) },
+  { path: 'auth/confirm', element: s(<ConfirmEmail />) },
 ];
 
 const platformRouter = () => createBrowserRouter([
