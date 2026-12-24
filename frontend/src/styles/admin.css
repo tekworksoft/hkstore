@@ -38,7 +38,7 @@
 }
 
 .admin-nav a:hover { background: var(--paper-2); color: var(--ink); }
-.admin-nav a.active { background: var(--ink); color: var(--paper); }
+.admin-nav a.active { background: var(--brand-gradient); color: #fff; box-shadow: var(--shadow-2); }
 .admin-nav a .badge { margin-left: auto; }
 
 .admin-main { min-width: 0; display: flex; flex-direction: column; }
@@ -92,8 +92,8 @@
   padding: var(--space-2) var(--space-3);
   margin-bottom: var(--space-3);
   border-radius: var(--radius-2);
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--brand-gradient);
+  color: #fff;
   font-size: var(--step--1);
   animation: fade-in var(--dur-2) var(--ease-out);
 }
@@ -110,8 +110,8 @@
 .admin-grid-even { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: var(--space-4); align-items: start; }
 
 .chart { width: 100%; height: 240px; overflow: visible; }
-.chart-bar { fill: var(--ink); opacity: 0.85; transition: opacity var(--dur-1); }
-.chart-bar:hover { opacity: 1; fill: var(--ember); }
+.chart-bar { fill: var(--ember); opacity: 0.85; transition: opacity var(--dur-1); }
+.chart-bar:hover { opacity: 1; fill: var(--pink); }
 .chart-line { fill: none; stroke: var(--ember); stroke-width: 2; }
 .chart-area { fill: color-mix(in srgb, var(--ember) 14%, transparent); }
 .chart-grid { stroke: var(--line); stroke-dasharray: 2 4; }
@@ -120,7 +120,7 @@
 .funnel { display: flex; flex-direction: column; gap: var(--space-3); }
 .funnel-row { display: grid; grid-template-columns: 140px 1fr 70px; gap: var(--space-3); align-items: center; font-size: var(--step--1); }
 .funnel-bar { height: 10px; border-radius: 6px; background: var(--paper-2); overflow: hidden; }
-.funnel-bar span { display: block; height: 100%; background: var(--ink); border-radius: 6px; }
+.funnel-bar span { display: block; height: 100%; background: var(--brand-gradient); border-radius: 6px; }
 
 .editor-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--space-4); align-items: start; }
 .editor-side { position: sticky; top: 76px; display: flex; flex-direction: column; gap: var(--space-4); }

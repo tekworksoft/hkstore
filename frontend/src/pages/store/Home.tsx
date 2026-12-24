@@ -4,10 +4,13 @@ import { Seo, siteUrl } from '@/components/Seo';
 import { ProductGrid } from '@/components/store/ProductCard';
 import { ButtonLink } from '@/components/ui/Button';
 import { ProductImage } from '@/components/ui/Display';
+import { Icon } from '@/components/ui/Icon';
 import { api } from '@/lib/api';
 import { money } from '@/lib/format';
 import { Page, ProductCard } from '@/lib/types';
 import { useStore } from '@/providers/StoreProvider';
+
+const TILE_COLORS = ['#6d3bff', '#ff3d8b', '#12c6b0', '#ff8a3d', '#3aa0ff', '#b13bff'];
 
 function useProducts(key: string, query: Record<string, string | number | boolean>) {
   return useQuery({
@@ -31,11 +34,8 @@ function HeroTitle({ text }: { text: string }) {
 function SectionHead({ index, eyebrow, title, link }: { index: string; eyebrow: string; title: string; link?: { to: string; label: string } }) {
   return (
     <div className="section-head">
-      <div className="stack" style={{ '--stack-gap': '10px' } as React.CSSProperties}>
-        <span className="cluster" style={{ '--cluster-gap': '12px' } as React.CSSProperties}>
-          <span className="section-index">{index}</span>
-          <span className="eyebrow">{eyebrow}</span>
-        </span>
+      <div className="stack" style={{ '--stack-gap': '8px' } as React.CSSProperties} data-index={index}>
+        <span className="eyebrow">{eyebrow}</span>
         <h2 className="h2">{title}</h2>
       </div>
       {link && (
@@ -48,9 +48,9 @@ function SectionHead({ index, eyebrow, title, link }: { index: string; eyebrow: 
 }
 
 export default function Home() {
-  const { settings, collections, banners } = useStore();
+  const { settings, collections, banners, categoryTree } = useStore();
   const home = settings.homepage;
-  const featured = useProducts('featured', { featured: true, pageSize: 8, sort: 'featured' });
+  const featured = useProducts('featured', { pageSize: 8, sort: 'featured' });
   const fresh = useProducts('new', { sort: 'newest', pageSize: 4 });
   const best = useProducts('best', { sort: 'bestselling', pageSize: 4 });
   const heroProducts = featured.data?.items ?? [];
@@ -58,7 +58,7 @@ export default function Home() {
   const promo = banners.find((b) => b.placement === 'home_promo');
   const sections = home.sections?.length ? home.sections : ['featured', 'collections', 'new', 'bestsellers', 'values'];
   let index = 0;
-  const nextIndex = () => String(++index).padStart(2, '0');
+  const nextIndex = () => String(++index);
 
   const blocks: Record<string, React.ReactNode> = {
     featured: (
@@ -140,8 +140,8 @@ export default function Home() {
               </ButtonLink>
             </div>
             <div className="hero-meta">
-              <div><strong>30-day</strong><span>Free returns</span></div>
-              <div><strong>Tracked</strong><span>Delivery</span></div>
+              <div><strong>30 days</strong><span>Free returns</span></div>
+              <div><strong>Tracked</strong><span>Fast delivery</span></div>
               <div><strong>Secure</strong><span>Checkout</span></div>
             </div>
           </div>
@@ -167,9 +167,25 @@ export default function Home() {
           </div>
         </div>
       </section>
-      <div className="marquee" aria-hidden="true">
+      {categoryTree.length > 0 && (
+        <section className="container-wide" aria-labelledby="categories-title" style={{ paddingTop: 'var(--space-6)' }}>
+          <div className="section-head" style={{ marginBottom: 'var(--space-4)' }}>
+            <h2 className="h3" id="categories-title">Shop by category</h2>
+            <ButtonLink to="/shop" variant="ghost" size="sm" iconRight="arrowRight">See everything</ButtonLink>
+          </div>
+          <div className="category-tiles">
+            {categoryTree.map((cat, i) => (
+              <Link key={cat.id} to={`/category/${cat.slug}`} className="category-tile" style={{ '--tile': TILE_COLORS[i % TILE_COLORS.length] } as React.CSSProperties}>
+                <strong>{cat.name}</strong>
+                <span>{cat.children.length ? `${cat.children.length} ranges` : 'Explore'} <Icon name="arrowRight" size={16} /></span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+      <div className="marquee" aria-hidden="true" style={{ marginTop: 'var(--space-7)' }}>
         <div className="marquee-track">
-          {[...Array(2)].flatMap((_, n) => ['Full-grain leather', 'Long-staple cotton', 'Extra-fine merino', 'Solid brass hardware', 'Made to be kept'].map((t) => <span key={`${n}-${t}`}>{t}</span>))}
+          {[...Array(2)].flatMap((_, n) => ['Free shipping on bigger orders', '30-day easy returns', 'Secure checkout', 'New drops every week', 'Rated 5 stars by customers'].map((t) => <span key={`${n}-${t}`}>{t}</span>))}
         </div>
       </div>
       {sections.map((key) => blocks[key])}

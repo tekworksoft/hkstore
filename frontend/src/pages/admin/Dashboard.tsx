@@ -62,7 +62,7 @@ export function TrendChart({ data }: { data: { date: string; revenue: number; or
         {data.map((d, i) => (
           <g key={d.date} onMouseEnter={() => setHover(i)}>
             <rect x={pad.l + i * step} y={pad.t} width={step} height={h - pad.t - pad.b} fill="transparent" />
-            <rect className="chart-bar" x={pad.l + i * step + (step - barW) / 2} y={y(d.revenue)} width={barW} height={Math.max(0, h - pad.b - y(d.revenue))} rx={Math.min(3, barW / 2)} style={hover === i ? { fill: 'var(--ember)', opacity: 1 } : undefined} />
+            <rect className="chart-bar" x={pad.l + i * step + (step - barW) / 2} y={y(d.revenue)} width={barW} height={Math.max(0, h - pad.b - y(d.revenue))} rx={Math.min(3, barW / 2)} style={hover === i ? { fill: 'var(--pink)', opacity: 1 } : undefined} />
             {i % labelEvery === 0 && <text className="chart-label" x={pad.l + i * step + step / 2} y={h - 6} textAnchor="middle">{date(d.date, { month: 'short', day: 'numeric' })}</text>}
           </g>
         ))}

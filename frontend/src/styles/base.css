@@ -19,7 +19,6 @@ body {
   font-family: var(--font-sans);
   font-size: var(--step-0);
   line-height: 1.6;
-  font-feature-settings: 'ss01', 'cv11';
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   overflow-x: hidden;
@@ -55,12 +54,11 @@ h2,
 h3,
 h4 {
   font-family: var(--font-display);
-  font-weight: 400;
+  font-weight: 800;
   line-height: 1.1;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.025em;
   margin: 0;
   text-wrap: balance;
-  font-variation-settings: 'opsz' 96;
 }
 
 p {
@@ -162,22 +160,25 @@ p {
   font-family: var(--font-sans);
   font-size: var(--step--2);
   font-weight: 700;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--ember);
 }
 
 .display {
   font-size: var(--step-5);
-  line-height: 0.98;
-  letter-spacing: -0.03em;
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+  font-weight: 800;
 }
 
 .display em,
 .serif-em {
-  font-style: italic;
-  color: var(--ember);
-  font-weight: 300;
+  font-style: normal;
+  background: var(--brand-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 .h1 { font-size: var(--step-4); }

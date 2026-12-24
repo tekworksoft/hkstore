@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { Link } from 'react-router';
 import { hashHue, money, percentOff } from '@/lib/format';
 import { Icon } from './Icon';
@@ -134,11 +135,19 @@ export function Pagination({ page, pageCount, onPage }: { page: number; pageCoun
 }
 
 export function Logo({ className, compact }: { className?: string; compact?: boolean }) {
+  const gradientId = useId();
   return (
     <span className={['logo', className].filter(Boolean).join(' ')}>
-      <svg className="logo-mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
-        <rect x="1" y="1" width="30" height="30" rx="9" fill="currentColor" />
-        <path d="M10 8.5v15M10 16h6.5M16.5 8.5v15M16.5 16 23 8.5M18.6 18.2 23 23.5" stroke="var(--logo-ink, var(--paper))" strokeWidth="2.2" strokeLinecap="round" fill="none" />
+      <svg className="logo-mark" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
+        <defs>
+          <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stopColor="#6d3bff" />
+            <stop offset="0.55" stopColor="#b13bff" />
+            <stop offset="1" stopColor="#ff3d8b" />
+          </linearGradient>
+        </defs>
+        <rect x="1" y="1" width="30" height="30" rx="10" fill={`url(#${gradientId})`} />
+        <path d="M10 8.5v15M10 16h6.5M16.5 8.5v15M16.5 16 23 8.5M18.6 18.2 23 23.5" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" fill="none" />
       </svg>
       {!compact && <span className="logo-word">Halkon</span>}
     </span>
