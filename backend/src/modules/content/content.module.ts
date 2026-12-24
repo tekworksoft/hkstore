@@ -51,10 +51,10 @@ export class OutboxQueryDto extends PageQueryDto {
 const SETTING_KEY = /^[a-z][a-z0-9_]{1,40}$/;
 
 const SAMPLE_PAYLOAD = {
-  name: 'Ayesha', customerName: 'Ayesha Khan', orderNumber: 1042, total: 'Rs 7,450', amount: 'Rs 2,500', statusLabel: 'confirmed',
+  name: 'Tom', customerName: 'Tom Khan', orderNumber: 1042, total: 'Rs 7,450', amount: 'Rs 2,500', statusLabel: 'confirmed',
   message: 'Good news! We have confirmed your order and are packing it now.', placedAt: '24 December 2026', paymentMethod: 'Cash on delivery',
   carrier: 'TCS', trackingNumber: 'TCS77810342', trackingUrl: '#', orderUrl: '#', adminUrl: '#', subject: 'Question about sizing',
-  email: 'ayesha@example.com', phone: '+92 300 1234567', sku: 'KRT-LWN-BLU-M', title: 'Lawn kurta (Blue, M)', stock: 3,
+  email: 'tom@example.com', phone: '+92 300 1234567', sku: 'KRT-LWN-BLU-M', title: 'Lawn kurta (Blue, M)', stock: 3,
   storeSlug: 'sample-store', storeName: 'Sample Store', planName: 'Growth', method: 'Easypaisa', reference: 'TX12345', ownerEmail: 'owner@example.com',
   storefrontUrl: 'https://sample-store.storekholo.pk', reviewUrl: '#', dashboardUrl: '#', billingUrl: '#', periodEnd: '31 January 2027',
   note: 'The amount did not match the plan price.', reason: 'Your plan has ended.',
@@ -69,7 +69,7 @@ const SAMPLE_PAYLOAD = {
     { label: 'Shipping · Standard delivery', value: 'Rs 250' },
     { label: 'Total', value: 'Rs 7,450', total: true },
   ]),
-  shippingAddress: addressBlock({ fullName: 'Ayesha Khan', line1: 'House 12, Street 4, Gulberg III', city: 'Lahore', postalCode: '54000', country: 'Pakistan', phone: '+92 300 1234567' }),
+  shippingAddress: addressBlock({ fullName: 'Tom Khan', line1: 'House 12, Street 4, Gulberg III', city: 'Lahore', postalCode: '54000', country: 'Pakistan', phone: '+92 300 1234567' }),
   progress: orderProgress('confirmed'),
 };
 

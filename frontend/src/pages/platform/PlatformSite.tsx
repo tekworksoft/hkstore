@@ -267,9 +267,9 @@ export function Landing() {
           {brand.showMockup && (
             <div className="pf-hero-art" aria-hidden="true">
               <div className="pf-mock">
-                <div className="pf-mock-bar"><span /><span /><span /><em>{storeAddress(slugify(name) || 'ayesha-fashion')}</em></div>
+                <div className="pf-mock-bar"><span /><span /><span /><em>{storeAddress(slugify(name) || 'tom-fashion')}</em></div>
                 <div className="pf-mock-body">
-                  <div className="pf-mock-hero"><strong>{name || 'Ayesha Fashion'}</strong><small>New summer collection</small></div>
+                  <div className="pf-mock-hero"><strong>{name || 'Tom Fashion'}</strong><small>New summer collection</small></div>
                   <div className="pf-mock-grid">{[0, 1, 2, 3].map((i) => <div key={i} className="pf-mock-card"><div /><span /><b /></div>)}</div>
                 </div>
               </div>
@@ -470,7 +470,7 @@ export function StartStore() {
             <h1 className="h2">Name your store</h1>
           </div>
           <div className="card stack pf-card-pad">
-            <TextField label="Store name" required minLength={2} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder="Ayesha Fashion" />
+            <TextField label="Store name" required minLength={2} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder="Tom Fashion" />
             <TextField
               label="Store address"
               required

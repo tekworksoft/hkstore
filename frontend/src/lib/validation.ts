@@ -94,7 +94,7 @@ export function checkName(raw: string) {
   if (!value) return 'Enter your name.';
   if (value.length < 2) return 'Your name is too short.';
   if (value.length > 60) return 'Keep your name under 60 characters.';
-  if (!/^[\p{L}\p{M}][\p{L}\p{M} .'-]*$/u.test(value)) return 'Use letters only, for example Ayesha Khan.';
+  if (!/^[\p{L}\p{M}][\p{L}\p{M} .'-]*$/u.test(value)) return 'Use letters only, for example Tom Khan.';
   if ((value.match(/\p{L}/gu) ?? []).length < 2) return 'Your name is too short.';
   return undefined;
 }
