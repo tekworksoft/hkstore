@@ -1,10 +1,10 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { DatabaseService, Tx } from '../../common/database/database.service';
 import { orderBy, pageWindow, toPage } from '../../common/http/pagination';
 import { renderTemplate } from '../../common/utils/text';
 import { AppConfig } from '../../config/app-config';
 import { PlatformSettingsService, SettingsService } from '../content/settings.service';
-import { BrevoClient, EmailDeliveryError } from './brevo.client';
+import { BrevoClient, EmailDeliveryError, explainBrevoError } from './brevo.client';
 import { EmailBrand, emailLayout } from './email-layout';
 
 const MAX_ATTEMPTS = 5;
@@ -147,6 +147,8 @@ export class EmailService implements OnModuleInit, OnModuleDestroy {
     const env = this.config.env;
     const problems: string[] = [];
     if (!env.EMAIL_WORKER_ENABLED) problems.push('EMAIL_WORKER_ENABLED is false, so queued emails are never sent. Set it to true in the backend .env and restart.');
+    if (env.BREVO_API_KEY?.startsWith('xsmtpsib-')) problems.push('BREVO_API_KEY is an SMTP key (it starts with xsmtpsib-). Create an API key in Brevo under SMTP & API → API Keys; it starts with xkeysib-.');
+    if (counts.last_error && counts.failed + counts.dead > 0) problems.push(`Last delivery error: ${explainBrevoError(counts.last_error)} (${counts.last_error.slice(0, 200)})`);
     if (!this.brevo.enabled) problems.push('BREVO_API_KEY is empty, so emails are only written to the server log. Add your Brevo API key (it starts with xkeysib-) to the backend .env and restart.');
     if (counts.dead > 0) problems.push(`${counts.dead} email(s) failed ${MAX_ATTEMPTS} times and stopped retrying. The most common cause is a sender address that is not verified in Brevo.`);
     return {
@@ -200,8 +202,14 @@ export class EmailService implements OnModuleInit, OnModuleDestroy {
 
   async sendTest(to: string, storeId: string | null, templateKey = 'order_confirmation', payload: Record<string, unknown> = {}, draft?: { subject?: string; html?: string }) {
     const { subject, html, fromName } = await this.render(templateKey, payload, storeId, draft);
-    const messageId = await this.brevo.send({ to: { email: to }, subject: `[Test] ${subject}`, html, fromName });
-    return { sent: true, messageId, delivery: this.brevo.enabled ? 'brevo' : 'log-only' };
+    try {
+      const messageId = await this.brevo.send({ to: { email: to }, subject: `[Test] ${subject}`, html, fromName });
+      return { sent: true, messageId, delivery: this.brevo.enabled ? 'brevo' : 'log-only' };
+    } catch (error) {
+      const message = (error as Error).message;
+      this.logger.warn(`Test email failed: ${message}`);
+      throw new BadRequestException(`${explainBrevoError(message)} (${message})`);
+    }
   }
 
   async processOutbox() {

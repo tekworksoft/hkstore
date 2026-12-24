@@ -11,9 +11,27 @@ export interface OutgoingEmail {
 }
 
 export class EmailDeliveryError extends Error {
-  constructor(message: string, readonly retryable: boolean) {
+  constructor(message: string, readonly retryable: boolean, readonly status?: number) {
     super(message);
   }
+}
+
+export function explainBrevoError(message: string) {
+  const m = message.toLowerCase();
+  if (m.includes('unrecognised ip') || m.includes('unrecognized ip') || m.includes('authorised ip') || m.includes('authorized ip')) {
+    return 'Brevo blocked the request because it came from a new IP address. In Brevo open Settings → Security → Authorised IPs and either add this server\'s IP or turn the IP restriction off, then try again.';
+  }
+  if (m.includes('key not found') || m.includes('unauthorized') || m.includes('responded 401')) {
+    return 'Brevo did not accept BREVO_API_KEY. Use an API key from SMTP & API → API Keys (it starts with xkeysib-), not the SMTP key (xsmtpsib-), then restart the API.';
+  }
+  if (m.includes('sender') && (m.includes('not valid') || m.includes('invalid') || m.includes('not verified'))) {
+    return 'Brevo does not know the sender address in BREVO_SENDER_EMAIL. Verify it in Brevo under Senders, Domains & Dedicated IPs, or use an address you already verified, then restart the API.';
+  }
+  if (m.includes('not activated') || m.includes('account') && m.includes('suspend')) {
+    return 'Your Brevo account cannot send transactional email yet. Check the messages in your Brevo dashboard or contact Brevo support.';
+  }
+  if (m.includes('network error')) return 'The API could not reach api.brevo.com. Check the server internet connection and try again.';
+  return 'Brevo refused the email.';
 }
 
 @Injectable()
@@ -55,6 +73,6 @@ export class BrevoClient {
     }
     const text = (await response.text().catch(() => '')).slice(0, 500);
     const retryable = response.status === 429 || response.status >= 500;
-    throw new EmailDeliveryError(`Brevo responded ${response.status}: ${text}`, retryable);
+    throw new EmailDeliveryError(`Brevo responded ${response.status}: ${text}`, retryable, response.status);
   }
 }
