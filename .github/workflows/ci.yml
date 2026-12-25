@@ -55,3 +55,28 @@ jobs:
         env:
           VITE_API_URL: https://api.storekholo.pk
           VITE_SITE_URL: https://storekholo.pk
+
+  database:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - name: Apply new database updates
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "DATABASE_URL secret is not set, skipping database updates."
+            exit 0
+          fi
+          npm run db:migrate < /dev/null

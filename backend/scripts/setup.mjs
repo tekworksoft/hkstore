@@ -206,9 +206,9 @@ async function main() {
   const frontend = readEnv(FRONTEND_ENV);
 
   if (MODE !== 'setup') {
-    const url = backend.DATABASE_URL;
+    const url = process.env.DATABASE_URL || backend.DATABASE_URL;
     if (!url) {
-      console.log(c.red('backend/.env has no DATABASE_URL yet. Run npm run setup first.'));
+      console.log(c.red('No DATABASE_URL found. Run npm run setup first, or set DATABASE_URL.'));
       exit(1);
     }
     const client = new pg.Client({ connectionString: url, ssl: tsl(url) });

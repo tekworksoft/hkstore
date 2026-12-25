@@ -1,3 +1,5 @@
+> Want to start for free? Follow `docs/GO_LIVE_FREE.md` instead. This guide describes the paid production layout.
+
 # Deployment guide: storekholo.pk
 
 Recommended production layout:

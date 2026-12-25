@@ -61,6 +61,8 @@ The e2e suite resets the database at `TEST_DATABASE_URL` (default `postgres://po
 
 ## Deploy
 
+Free hosting with automatic updates on every merge to `main`: see `docs/GO_LIVE_FREE.md`.
+
 Cloudflare Pages (storefront) + Render or any Docker host (API) + Supabase + Brevo, all behind Cloudflare DNS. Follow [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), which includes the DNS record table, the environment variables and a go-live checklist.
 
 ## Conventions

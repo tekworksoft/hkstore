@@ -14,16 +14,17 @@ const escape = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (c) =
 export const onRequestGet = async ({ params, env, request, next }: Context) => {
   const page = await next();
   const origin = env.API_ORIGIN ?? 'https://api.storekholo.pk';
+  const host = (request.headers.get('x-store-host') ?? new URL(request.url).host).toLowerCase();
   let product: any;
   try {
-    const res = await fetch(`${origin}/catalog/products/${encodeURIComponent(params.slug)}`, { cf: { cacheTtl: 300, cacheEverything: true } } as RequestInit);
+    const res = await fetch(`${origin}/catalog/products/${encodeURIComponent(params.slug)}`, { headers: { 'x-store-host': host }, cf: { cacheTtl: 300, cacheEverything: true, cacheKey: `${host}/${params.slug}` } } as RequestInit);
     if (!res.ok) return page;
     product = await res.json();
   } catch {
     return page;
   }
-  const url = new URL(request.url);
-  const title = `${product.seo_title || product.title} · Halkon`;
+  const url = new URL(`https://${host}${new URL(request.url).pathname}`);
+  const title = String(product.seo_title || product.title);
   const description = (product.seo_description || product.description || '').slice(0, 170);
   const image = product.images?.[0]?.url ?? `${url.origin}/og-default.png`;
   const jsonLd = JSON.stringify({
@@ -37,7 +38,7 @@ export const onRequestGet = async ({ params, env, request, next }: Context) => {
       '@type': 'Offer',
       sku: v.sku,
       price: Number(v.price).toFixed(2),
-      priceCurrency: 'USD',
+      priceCurrency: product.currency ?? 'PKR',
       availability: v.available ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
       url: url.href,
     })),
