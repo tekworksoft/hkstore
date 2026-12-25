@@ -11,6 +11,7 @@ import { FormFields } from '@/components/ui/FormFields';
 import { Icon, IconName } from '@/components/ui/Icon';
 import { ConfirmDialog, Modal } from '@/components/ui/Overlay';
 import { PrivateImage } from '@/components/ui/PrivateImage';
+import { Dropdown } from '@/components/ui/Menu';
 import { api } from '@/lib/api';
 import { date, dateTime, money, number } from '@/lib/format';
 import { activeStore } from '@/lib/tenant';
@@ -39,6 +40,7 @@ const NAV: { to: string; label: string; icon: IconName; end?: boolean }[] = [
   { to: '/platform/services', label: 'Service requests', icon: 'users' },
   { to: '/platform/domains', label: 'Domains', icon: 'globe' },
   { to: '/platform/emails', label: 'Emails', icon: 'mail' },
+  { to: '/platform/audit', label: 'Audit log', icon: 'list' },
 ];
 
 const STORE_STATUSES = ['pending_payment', 'pending_review', 'active', 'suspended', 'cancelled'];
@@ -77,7 +79,7 @@ function SuperLayout() {
     );
   }
   return (
-    <div className="admin">
+    <div className="admin admin-super">
       <Seo title="Super admin" noindex />
       {open && <div className="overlay" onClick={() => setOpen(false)} />}
       <aside className="admin-sidebar" data-open={open} aria-label="Super admin navigation">
@@ -201,9 +203,31 @@ function StoreTable({ rows, loading, pageInfo, list }: { rows?: any[]; loading?:
         { key: 'status', header: 'Status', render: (r) => <span className="cluster" style={{ '--cluster-gap': '6px' } as React.CSSProperties}><StatusBadge status={r.status} />{r.pending_payments > 0 && <span className="badge badge-warning">receipt</span>}</span> },
         { key: 'current_period_end', header: 'Paid until', sortKey: 'period', render: (r) => <span className="small nowrap">{r.current_period_end ? date(r.current_period_end) : '—'}</span> },
         { key: 'counts', header: 'Products / orders', align: 'right', render: (r) => <span className="small">{r.product_count} / {r.order_count}</span> },
+        { key: 'menu', header: '', align: 'right', render: (r) => <StoreRowMenu store={r} /> },
       ]}
       empty={<EmptyState icon="bag" title="No stores found" />}
     />
+  );
+}
+
+function StoreRowMenu({ store }: { store: any }) {
+  const navigate = useNavigate();
+  const toast = useToast();
+  return (
+    <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      <Dropdown floating label={`Actions for ${store.name}`} trigger={<Icon name="menu" size={16} />} width={220}>
+        {(close) => (
+          <>
+            <button type="button" className="dropdown-item" onClick={() => { close(); navigate(`/platform/stores/${store.id}`); }}><Icon name="settings" size={16} />Details and plan</button>
+            <button type="button" className="dropdown-item" onClick={() => { close(); activeStore.set(store.slug); navigate('/admin'); }}><Icon name="grid" size={16} />Open dashboard</button>
+            {store.storefrontUrl && <a className="dropdown-item" href={store.storefrontUrl} target="_blank" rel="noreferrer" onClick={close}><Icon name="external" size={16} />Visit store</a>}
+            {store.pending_payments > 0 && <button type="button" className="dropdown-item" onClick={() => { close(); navigate('/platform/payments?status=submitted'); }}><Icon name="card" size={16} />Check payment</button>}
+            {store.owner_email && <a className="dropdown-item" href={`mailto:${store.owner_email}`} onClick={close}><Icon name="mail" size={16} />Email owner</a>}
+            {store.owner_email && <button type="button" className="dropdown-item" onClick={() => { close(); navigator.clipboard.writeText(store.owner_email).then(() => toast('Email copied'), () => toast('Could not copy', 'error')); }}><Icon name="clipboard" size={16} />Copy owner email</button>}
+          </>
+        )}
+      </Dropdown>
+    </span>
   );
 }
 
@@ -278,11 +302,15 @@ function PaymentReview({ payment, onClose }: { payment: any; onClose: () => void
           <div className="summary-row"><span>Submitted by</span><span className="small">{payment.submitted_by_email}</span></div>
           <div className="summary-row"><span>Plan</span><span>{payment.plan_name} · {money(payment.plan_price, payment.currency)}</span></div>
           <div className="summary-row"><span>Amount paid</span><strong>{money(payment.amount, payment.currency)}</strong></div>
+          {payment.plan_price != null && (Number(payment.amount) === Number(payment.plan_price)
+            ? <div className="match-row ok"><Icon name="check" size={14} />Amount matches the plan price</div>
+            : <div className="match-row warn"><Icon name="alert" size={14} />{Number(payment.amount) < Number(payment.plan_price) ? `${money(Number(payment.plan_price) - Number(payment.amount), payment.currency)} less than` : `${money(Number(payment.amount) - Number(payment.plan_price), payment.currency)} more than`} the plan price</div>)}
           <div className="summary-row"><span>Method</span><span>{payment.method}</span></div>
           <div className="summary-row"><span>Transaction ID</span><span className="mono small">{payment.reference ?? '—'}</span></div>
           <div className="summary-row"><span>Status</span><StatusBadge status={payment.status} /></div>
           {payment.period_end && <div className="summary-row"><span>Active until</span><span>{date(payment.period_end)}</span></div>}
           {payment.review_note && <Alert kind="info">{payment.review_note}</Alert>}
+          {payment.status === 'submitted' && <Alert kind="info">The receipt can be edited or fake. Before approving, check that the money arrived in your own {payment.method} account.</Alert>}
           {payment.status === 'submitted' && (
             <TextArea label="Note to the owner" hint="Required when rejecting. Sent by email." rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. The amount does not match the plan price." />
           )}
@@ -292,12 +320,27 @@ function PaymentReview({ payment, onClose }: { payment: any; onClose: () => void
   );
 }
 
+const STORE_TABS: { key: string; label: string; query: Record<string, string> }[] = [
+  { key: 'all', label: 'All', query: {} },
+  { key: 'active', label: 'Active', query: { status: 'active' } },
+  { key: 'receipt', label: 'Receipt to check', query: { attention: 'receipt' } },
+  { key: 'pending_payment', label: 'Waiting for payment', query: { status: 'pending_payment' } },
+  { key: 'expiring', label: 'Ends this week', query: { attention: 'expiring' } },
+  { key: 'suspended', label: 'Suspended', query: { status: 'suspended' } },
+];
+
 function StoresPage() {
   const list = useListParams();
   const { data, isPending } = useAdminList<any>('/platform/admin/stores', list.query);
+  const current = STORE_TABS.find((t) => Object.entries(t.query).every(([k, v]) => list.get(k) === v) && (t.key !== 'all' || (!list.get('status') && !list.get('attention')))) ?? STORE_TABS[0]!;
   return (
     <>
       <AdminPageHead title="Stores" description="Open any store's dashboard, change its plan, extend it or close it." />
+      <div className="tabs" role="tablist" style={{ marginBottom: 12 }}>
+        {STORE_TABS.map((t) => (
+          <button key={t.key} role="tab" className="tab" aria-selected={current.key === t.key} onClick={() => list.set({ status: null, attention: null, ...t.query })}>{t.label}</button>
+        ))}
+      </div>
       <div className="admin-toolbar">
         <SearchInput value={list.get('q')} onChange={(q) => list.set({ q })} placeholder="Name, address, domain or owner email" />
         <FilterSelect label="Status" value={list.get('status')} options={statusOptions(STORE_STATUSES)} onChange={(status) => list.set({ status })} />
@@ -396,6 +439,7 @@ function StoreDetailPage() {
               </>
             ) : <p className="small muted">No custom domain.</p>}
           </div>
+          <StoreNotes storeId={id!} />
           <div className="card stack">
             <h2 className="card-title" style={{ margin: 0 }}>Team</h2>
             {data.members.map((m: any) => <div key={m.user_id} className="summary-row"><span className="small">{m.email}</span><span className="badge">{m.role}</span></div>)}
@@ -423,6 +467,75 @@ function StoreDetailPage() {
             (e: Error) => toast(e.message, 'error'),
           )
         }
+      />
+    </>
+  );
+}
+
+function StoreNotes({ storeId }: { storeId: string }) {
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const key = ['platform', 'store-notes', storeId];
+  const { data } = useQuery({ queryKey: key, queryFn: () => api<{ id: string; body: string; created_at: string; author_email: string | null; author_name: string | null }[]>(`/platform/admin/stores/${storeId}/notes`) });
+  const [body, setBody] = useState('');
+  const add = useMutation({
+    mutationFn: () => api<any[]>(`/platform/admin/stores/${storeId}/notes`, { method: 'POST', body: { body } }),
+    onSuccess: (rows) => { queryClient.setQueryData(key, rows); setBody(''); },
+    onError: (e: Error) => toast(e.message, 'error'),
+  });
+  const remove = useMutation({
+    mutationFn: (noteId: string) => api(`/platform/admin/stores/${storeId}/notes/${noteId}`, { method: 'DELETE' }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: key }),
+    onError: (e: Error) => toast(e.message, 'error'),
+  });
+  return (
+    <div className="card stack notes-card">
+      <div className="spread"><h2 className="card-title" style={{ margin: 0 }}>Private notes</h2><span className="badge"><Icon name="lock" size={12} />Super admins only</span></div>
+      <form className="stack" style={{ '--stack-gap': '8px' } as React.CSSProperties} onSubmit={(e) => { e.preventDefault(); if (body.trim()) add.mutate(); }}>
+        <TextArea label="Add a note" rows={2} maxLength={2000} value={body} onChange={(e) => setBody(e.target.value)} placeholder="e.g. Called the owner, paying on Friday." />
+        <div><Button size="sm" type="submit" loading={add.isPending} disabled={!body.trim()}>Save note</Button></div>
+      </form>
+      {data?.length ? (
+        <ul className="notes-list">
+          {data.map((n) => (
+            <li key={n.id}>
+              <p>{n.body}</p>
+              <div className="spread">
+                <span className="tiny muted">{n.author_name || n.author_email || 'Deleted user'} · {dateTime(n.created_at)}</span>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => remove.mutate(n.id)} aria-label="Delete note"><Icon name="trash" size={14} /></button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="small muted">No notes yet. Notes are never shown to the store owner.</p>}
+    </div>
+  );
+}
+
+function AuditPage() {
+  const list = useListParams();
+  const { data, isPending } = useAdminList<any>('/platform/admin/audit', list.query);
+  return (
+    <>
+      <AdminPageHead title="Audit log" description="Important changes across every store: who did what, and when." />
+      <div className="admin-toolbar">
+        <SearchInput value={list.get('q')} onChange={(q) => list.set({ q })} placeholder="Action, item, person or store" />
+      </div>
+      <DataTable
+        id="platform-audit"
+        pageInfo={data}
+        list={list}
+        rows={data?.items}
+        loading={isPending}
+        rowKey={(r) => String(r.id)}
+        columns={[
+          { key: 'created_at', header: 'When', primary: true, render: (r) => <span className="small nowrap">{dateTime(r.created_at)}</span> },
+          { key: 'actor', header: 'Who', render: (r) => <span className="small"><strong>{r.actor_name || r.actor_email || 'System'}</strong>{r.actor_name && r.actor_email ? <><br /><span className="muted">{r.actor_email}</span></> : null}</span> },
+          { key: 'action', header: 'What', render: (r) => <span className="small"><span className="badge">{r.action.replace(/_/g, ' ')}</span> {r.entity}</span> },
+          { key: 'store', header: 'Store', render: (r) => (r.store_id ? <Link className="small" to={`/platform/stores/${r.store_id}`}>{r.store_name ?? r.store_slug ?? 'Deleted store'}</Link> : <span className="small muted">Platform</span>) },
+          { key: 'ip', header: 'IP', render: (r) => <span className="tiny mono muted">{r.ip ?? '—'}</span> },
+        ]}
+        empty={<EmptyState icon="list" title="Nothing recorded yet" />}
       />
     </>
   );
@@ -635,6 +748,7 @@ export function SuperAdminApp() {
         <Route path="website" element={<WebsiteSettingsPage />} />
         <Route path="payment-methods" element={<PaymentMethodsPage />} />
         <Route path="emails" element={<EmailsPage />} />
+        <Route path="audit" element={<AuditPage />} />
         <Route path="services" element={<ServicesAdminPage />} />
         <Route path="domains" element={<DomainsAdminPage />} />
         <Route path="*" element={<Navigate to="/platform" replace />} />

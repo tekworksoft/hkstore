@@ -38,6 +38,15 @@ class DomainDto {
 
 class StoreQuery extends PageQueryDto {
   @ApiPropertyOptional() @IsOptional() @IsIn(['pending_payment', 'pending_review', 'active', 'suspended', 'cancelled']) status?: string;
+  @ApiPropertyOptional({ enum: ['receipt', 'expiring'] }) @IsOptional() @IsIn(['receipt', 'expiring']) attention?: string;
+}
+
+class StoreNoteDto {
+  @ApiProperty() @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value)) @IsString() @Length(1, 2000) body: string;
+}
+
+class AuditQuery extends PageQueryDto {
+  @ApiPropertyOptional() @IsOptional() @IsUUID() storeId?: string;
 }
 
 class PaymentQuery extends PageQueryDto {
@@ -214,6 +223,27 @@ export class SuperAdminController {
   @Get('stores/:id')
   store(@Param('id', ParseUUIDPipe) id: string) {
     return this.platform.storeDetail(id);
+  }
+
+  @Get('stores/:id/notes')
+  notes(@Param('id', ParseUUIDPipe) id: string) {
+    return this.platform.storeNotes(id);
+  }
+
+  @Post('stores/:id/notes')
+  addNote(@Param('id', ParseUUIDPipe) id: string, @Body() dto: StoreNoteDto, @CurrentUser() user: AuthUser) {
+    return this.platform.addStoreNote(id, dto.body, user);
+  }
+
+  @Delete('stores/:id/notes/:noteId')
+  @HttpCode(204)
+  async deleteNote(@Param('id', ParseUUIDPipe) id: string, @Param('noteId', ParseUUIDPipe) noteId: string, @CurrentUser() user: AuthUser) {
+    await this.platform.deleteStoreNote(id, noteId, user);
+  }
+
+  @Get('audit')
+  auditLog(@Query() query: AuditQuery) {
+    return this.platform.platformAudit(query);
   }
 
   @Patch('stores/:id')

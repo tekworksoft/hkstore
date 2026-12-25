@@ -482,6 +482,27 @@ describe('Multi-store platform (e2e)', () => {
     expect(counts.body).toMatchObject({ new: 1, open: 1 });
     await http.put('/platform/admin/settings/services').set(auth(superToken)).send({ value: { show: true, title: 'Help', text: '', packages: [{ id: 'setup', name: 'Setup', price: 5000, period: 'one time' }] } }).expect(200);
   });
+  it('keeps private super admin notes on a store and shows a platform-wide audit log', async () => {
+    const stores = await http.get('/platform/admin/stores?q=ali-fashion').set(auth(superToken)).expect(200);
+    const storeId = stores.body.items[0].id;
+    await http.get(`/platform/admin/stores/${storeId}/notes`).set(auth(ownerToken)).expect(403);
+    await http.post(`/platform/admin/stores/${storeId}/notes`).set(auth(superToken)).send({ body: '   ' }).expect(400);
+    const added = await http.post(`/platform/admin/stores/${storeId}/notes`).set(auth(superToken)).send({ body: 'Called the owner, paying by JazzCash on Friday.' }).expect(201);
+    expect(added.body).toHaveLength(1);
+    expect(added.body[0]).toMatchObject({ body: 'Called the owner, paying by JazzCash on Friday.', author_email: 'boss@storekholo.test' });
+    const audit = await http.get(`/platform/admin/audit?storeId=${storeId}`).set(auth(superToken)).expect(200);
+    expect(audit.body.items[0]).toMatchObject({ action: 'add_note', entity: 'StoreNote', store_name: expect.any(String), actor_email: 'boss@storekholo.test' });
+    const searched = await http.get('/platform/admin/audit?q=StoreNote').set(auth(superToken)).expect(200);
+    expect(searched.body.total).toBeGreaterThanOrEqual(1);
+    await http.get('/platform/admin/audit').set(auth(ownerToken)).expect(403);
+    await http.delete(`/platform/admin/stores/${storeId}/notes/${added.body[0].id}`).set(auth(superToken)).expect(204);
+    await http.delete(`/platform/admin/stores/${storeId}/notes/${added.body[0].id}`).set(auth(superToken)).expect(404);
+    const after = await http.get(`/platform/admin/stores/${storeId}/notes`).set(auth(superToken)).expect(200);
+    expect(after.body).toEqual([]);
+    const expiring = await http.get('/platform/admin/stores?attention=receipt').set(auth(superToken)).expect(200);
+    expect(expiring.body.items.every((s: any) => s.pending_payments > 0)).toBe(true);
+  });
+
   it('lets only the owner delete their own store after typing its address', async () => {
     const owner = await user('closer@example.com');
     const helper = await user('closer.helper@example.com');

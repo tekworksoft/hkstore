@@ -236,3 +236,18 @@
 .pf-faq details { border: 1px solid var(--line); border-radius: var(--radius-2); background: var(--surface); padding: 14px 18px; }
 .pf-faq summary { font-weight: 700; cursor: pointer; }
 .pf-faq p { margin: 10px 0 0; color: var(--ink-2); }
+
+.admin-super .admin-sidebar { background: #0b1220; border-right-color: #1e293b; color: #cbd5e1; }
+.admin-super .admin-sidebar .admin-brand, .admin-super .admin-sidebar .admin-brand * { color: #f8fafc; }
+.admin-super .admin-nav-label { color: #64748b; }
+.admin-super .admin-nav a { color: #cbd5e1; }
+.admin-super .admin-nav a:hover { background: rgba(148, 163, 184, .12); color: #fff; }
+.admin-super .admin-nav a.active { background: linear-gradient(135deg, #6d28d9, #db2777); color: #fff; box-shadow: 0 8px 22px -10px rgba(219, 39, 119, .7); }
+.admin-super .admin-nav a .count-dot, .admin-super .admin-nav a .badge { border-color: #0b1220; }
+.notes-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.notes-list li { padding: 10px 12px; border-radius: var(--radius-2); background: color-mix(in srgb, #f59e0b 9%, var(--surface)); border: 1px solid color-mix(in srgb, #f59e0b 28%, var(--line)); }
+.notes-list p { margin: 0 0 4px; white-space: pre-wrap; line-height: 1.5; }
+.notes-card .badge { display: inline-flex; gap: 4px; align-items: center; }
+.match-row { display: flex; gap: 6px; align-items: center; padding: 8px 10px; border-radius: var(--radius-1); font-size: var(--step--1); font-weight: 700; }
+.match-row.ok { background: color-mix(in srgb, #16a34a 12%, transparent); color: #15803d; }
+.match-row.warn { background: color-mix(in srgb, #f59e0b 16%, transparent); color: #b45309; }
