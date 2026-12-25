@@ -160,3 +160,5 @@
 .auth-preview em { font-style: normal; display: block; background: linear-gradient(120deg, #ffe08a, #ffb38a); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .auth-preview ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 4px; font-weight: 600; font-size: var(--step--1); }
 .pf-saving { margin: -6px 0 0 !important; font-size: var(--step--1); font-weight: 700; color: #16a34a; }
+.pf-services .pf-section-head p { max-width: 60ch; margin-left: auto; margin-right: auto; }
+.pf-services-note { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 18px; }

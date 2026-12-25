@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router';
 import { Button } from '@/components/ui/Button';
 import { DataTable } from '@/components/ui/DataTable';
 import { SelectField, TextField } from '@/components/ui/Field';
@@ -260,58 +261,125 @@ export function Domain() {
   const { data, isPending } = useQuery({ queryKey: ['admin', 'domain'], queryFn: () => api<DomainData>('/admin/domain') });
   const [domain, setDomain] = useState('');
   const set = (next: DomainData) => queryClient.setQueryData(['admin', 'domain'], next);
-  const save = useMutation({ mutationFn: () => api<DomainData>('/admin/domain', { method: 'PUT', body: { domain } }), onSuccess: (d) => { set(d); toast('Domain saved. Add the DNS record below.'); }, onError: (e: Error) => toast(e.message, 'error') });
-  const check = useMutation({ mutationFn: () => api<DomainData>('/admin/domain/check', { method: 'POST' }), onSuccess: (d) => { set(d); toast(d.dnsOk ? 'DNS is pointing to your store' : 'We cannot see the DNS record yet', d.dnsOk ? 'success' : 'error'); } });
-  const remove = useMutation({ mutationFn: () => api<DomainData>('/admin/domain', { method: 'DELETE' }), onSuccess: (d) => { set(d); toast('Domain removed'); } });
+  const save = useMutation({ mutationFn: () => api<DomainData>('/admin/domain', { method: 'PUT', body: { domain } }), onSuccess: (d) => { set(d); toast('Saved. Now add the record shown in step 3.'); }, onError: (e: Error) => toast(e.message, 'error') });
+  const check = useMutation({ mutationFn: () => api<DomainData>('/admin/domain/check', { method: 'POST' }), onSuccess: (d) => { set(d); toast(d.dnsOk ? (d.domain_status === 'active' ? 'Your domain is live!' : 'We found your record. Securing your domain now.') : 'We cannot see the record yet. It can take up to a few hours after you add it.', d.dnsOk ? 'success' : 'error'); }, onError: (e: Error) => toast(e.message, 'error') });
+  const remove = useMutation({ mutationFn: () => api<DomainData>('/admin/domain', { method: 'DELETE' }), onSuccess: (d) => { set(d); toast('Domain removed. Your free address still works.'); } });
+  useEffect(() => {
+    if (!data?.custom_domain || data.domain_status === 'active' || !isAdmin) return;
+    const t = setInterval(() => check.mutate(), 120_000);
+    return () => clearInterval(t);
+  }, [data?.custom_domain, data?.domain_status, isAdmin]);
   if (isPending || !data) return <PageLoader />;
+  const free = data.defaultUrl.replace(/^https?:\/\//, '');
+  const stage = !data.custom_domain ? 0 : data.domain_status === 'active' ? 3 : data.domain_status === 'verified' ? 2 : 1;
+  const apex = data.custom_domain ? data.custom_domain.split('.').length === 2 || /\.(com|net|org)\.pk$/.test(data.custom_domain) && data.custom_domain.split('.').length === 3 : false;
   return (
     <>
-      <AdminPageHead title="Domain" description="Your store always has a free address. You can also connect a domain you own." />
-      <div className="card stack">
-        <span className="eyebrow">Free address</span>
-        <a href={data.defaultUrl} target="_blank" rel="noreferrer" className="h4">{data.defaultUrl.replace(/^https?:\/\//, '')}</a>
-      </div>
-      <div className="card stack" style={{ marginTop: 'var(--space-5)' }}>
-        <div className="spread">
-          <span className="eyebrow">Custom domain</span>
-          {data.custom_domain && <StatusBadge status={data.domain_status} />}
+      <AdminPageHead title="Domain" description="Where shoppers find your store. Your free address always works; you can also use your own name." />
+
+      <div className="card dom-free">
+        <div className="dom-free-head">
+          <span className="dom-badge is-ok"><Icon name="check" size={14} strokeWidth={3} /> Works now</span>
+          <span className="eyebrow">Your free address</span>
         </div>
-        {!data.allowed && <Alert kind="info">Your plan does not include a custom domain. Upgrade in Plan and billing to connect one.</Alert>}
-        {data.custom_domain ? (
+        <a href={data.defaultUrl} target="_blank" rel="noreferrer" className="dom-free-url">{free}</a>
+        <div className="cluster">
+          <Button size="sm" variant="outline" icon="clipboard" onClick={() => navigator.clipboard?.writeText(data.defaultUrl).then(() => toast('Link copied'))}>Copy link</Button>
+          <a className="btn btn-sm btn-outline" href={`https://wa.me/?text=${encodeURIComponent(`Visit my online store: ${data.defaultUrl}`)}`} target="_blank" rel="noreferrer"><Icon name="message" size={14} />Share on WhatsApp</a>
+          <a className="btn btn-sm btn-ghost" href={data.defaultUrl} target="_blank" rel="noreferrer"><Icon name="external" size={14} />Visit</a>
+        </div>
+        <p className="tiny muted">This address is free forever and needs no setup. You can share it today.</p>
+      </div>
+
+      <div className="card dom-own">
+        <div className="spread">
+          <div>
+            <span className="eyebrow">Optional</span>
+            <h2 className="h3" style={{ margin: '4px 0 0' }}>Use your own name, like {data.slug.replace(/-/g, '')}.pk</h2>
+          </div>
+          {data.custom_domain && <span className={`dom-badge ${stage === 3 ? 'is-ok' : 'is-wait'}`}>{stage === 3 ? 'Live' : stage === 2 ? 'Securing' : 'Waiting for record'}</span>}
+        </div>
+
+        {!data.allowed ? (
+          <div className="dom-upgrade">
+            <Icon name="globe" size={22} />
+            <div>
+              <strong>Your own domain comes with the Business and Pro plans.</strong>
+              <p className="small muted">Upgrade any time. Your free address keeps working while you decide.</p>
+            </div>
+            <div className="cluster">
+              <Link to="/admin/billing" className="btn btn-sm">See plans</Link>
+              <Link to="/admin/services" className="btn btn-sm btn-outline">Ask us to do it</Link>
+            </div>
+          </div>
+        ) : (
           <>
-            <h2 className="h3">{data.custom_domain}</h2>
-            {data.domain_status === 'active' ? (
-              <Alert kind="success">Your domain is live. Shoppers can visit <a href={`https://${data.custom_domain}`} target="_blank" rel="noreferrer">{data.custom_domain}</a>.</Alert>
-            ) : (
-              <>
-                <p className="small">Sign in to the company where you bought the domain (for example GoDaddy, Namecheap or Cloudflare), open its DNS settings and add this record:</p>
-                <div className="table-wrap">
-                  <table className="table">
-                    <thead><tr><th>Type</th><th>Name / Host</th><th>Value / Points to</th><th /></tr></thead>
-                    <tbody>
-                      {data.instructions?.map((r) => (
-                        <tr key={r.name}><td><strong>{r.type}</strong></td><td className="mono">{r.name}</td><td className="mono">{r.value}</td><td><Copy value={r.value} /></td></tr>
-                      ))}
-                    </tbody>
-                  </table>
+            <ol className="dom-steps">
+              <li data-state={stage >= 1 ? 'done' : 'current'}>
+                <span className="dom-num">{stage >= 1 ? <Icon name="check" size={14} strokeWidth={3} /> : 1}</span>
+                <div>
+                  <strong>Buy a domain</strong>
+                  <p className="small muted">Already have one? Skip this. For a <b>.pk</b> domain use any PKNIC-approved seller; for <b>.com</b> use a seller such as Namecheap, GoDaddy or Cloudflare. Pick a short name that matches your store.</p>
                 </div>
-                <p className="tiny muted">DNS changes can take from a few minutes up to 24 hours. {data.domain_status === 'verified' && !data.automaticSsl ? 'Your DNS is correct. The platform team will finish setting up a secure (https) certificate for your domain.' : ''}</p>
-              </>
-            )}
-            {isAdmin && (
-              <div className="cluster">
-                <Button icon="refresh" onClick={() => check.mutate()} loading={check.isPending}>Check DNS</Button>
+              </li>
+              <li data-state={stage >= 1 ? 'done' : 'current'}>
+                <span className="dom-num">{stage >= 1 ? <Icon name="check" size={14} strokeWidth={3} /> : 2}</span>
+                <div>
+                  <strong>Type your domain here</strong>
+                  {data.custom_domain ? (
+                    <p className="small"><span className="mono">{data.custom_domain}</span></p>
+                  ) : isAdmin ? (
+                    <form className="dom-form" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+                      <TextField label="Your domain" placeholder="mystore.pk" value={domain} onChange={(e) => setDomain(e.target.value.trim())} required tip={false} />
+                      <Button type="submit" loading={save.isPending} iconRight="arrowRight">Continue</Button>
+                    </form>
+                  ) : (
+                    <p className="small muted">Ask the store owner to add it.</p>
+                  )}
+                </div>
+              </li>
+              <li data-state={stage >= 2 ? 'done' : stage === 1 ? 'current' : undefined}>
+                <span className="dom-num">{stage >= 2 ? <Icon name="check" size={14} strokeWidth={3} /> : 3}</span>
+                <div>
+                  <strong>Add one record where you bought it</strong>
+                  {stage === 1 && data.instructions ? (
+                    <div className="dom-howto">
+                      <p className="small">Sign in to the website where you bought <b>{data.custom_domain}</b>, open <b>DNS</b> (sometimes called <i>Manage DNS</i> or <i>DNS records</i>), choose <b>Add record</b> and type:</p>
+                      <div className="dom-record">
+                        <div><span className="label-sm">Type</span><strong>CNAME</strong></div>
+                        <div><span className="label-sm">Name / Host</span><strong className="mono">{data.instructions[0].name}</strong><Copy value={data.instructions[0].name} /></div>
+                        <div><span className="label-sm">Value / Points to</span><strong className="mono">{data.target}</strong><Copy value={data.target} /></div>
+                      </div>
+                      {apex && <p className="tiny muted">So that <b>{data.custom_domain}</b> without www also works, turn on <b>forwarding</b> from {data.custom_domain} to www.{data.custom_domain} in the same place. If your seller offers an <b>ALIAS</b> or <b>CNAME flattening</b> record for @, you can point @ to {data.target} instead.</p>}
+                      <p className="tiny muted">Changes usually show within an hour, sometimes up to 24 hours. We check automatically every few minutes while this page is open.</p>
+                    </div>
+                  ) : (
+                    <p className="small muted">{stage >= 2 ? 'Record found.' : 'You will see exactly what to type after step 2.'}</p>
+                  )}
+                </div>
+              </li>
+              <li data-state={stage === 3 ? 'done' : stage === 2 ? 'current' : undefined}>
+                <span className="dom-num">{stage === 3 ? <Icon name="check" size={14} strokeWidth={3} /> : 4}</span>
+                <div>
+                  <strong>We secure it and switch it on</strong>
+                  <p className="small muted">{stage === 3 ? <>Your store is live at <a href={`https://${data.custom_domain}`} target="_blank" rel="noreferrer">{data.custom_domain}</a> with a secure https padlock.</> : data.automaticSsl ? 'This happens automatically, usually within minutes of finding your record.' : 'Our team adds the secure https certificate and emails you when it is live.'}</p>
+                </div>
+              </li>
+            </ol>
+            {data.custom_domain && isAdmin && (
+              <div className="cluster dom-actions">
+                {stage < 3 && <Button icon="refresh" onClick={() => check.mutate()} loading={check.isPending}>I added it, check now</Button>}
                 <Button variant="ghost" icon="trash" onClick={() => remove.mutate()} loading={remove.isPending}>Remove domain</Button>
+                {data.domain_checked_at && <span className="tiny muted">Last checked {dateTime(data.domain_checked_at)}</span>}
               </div>
             )}
-            {data.domain_checked_at && <span className="tiny muted">Last checked {dateTime(data.domain_checked_at)}</span>}
           </>
-        ) : isAdmin && data.allowed ? (
-          <form className="cluster" style={{ alignItems: 'end' }} onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
-            <TextField label="Your domain" placeholder="mystore.com" value={domain} onChange={(e) => setDomain(e.target.value)} required style={{ minWidth: 260 }} />
-            <Button type="submit" loading={save.isPending}>Connect domain</Button>
-          </form>
-        ) : null}
+        )}
+      </div>
+
+      <div className="dom-help">
+        <Icon name="users" size={18} />
+        <span className="small">Not technical? Our team can buy and connect your domain for you. <Link to="/admin/services">See the Domain connection service</Link>.</span>
       </div>
     </>
   );

@@ -15,7 +15,7 @@ export type TemplateKey =
   | 'welcome' | 'order_confirmation' | 'payment_confirmation' | 'payment_failed' | 'order_status' | 'order_shipped'
   | 'refund_issued' | 'support_received' | 'support_reply' | 'admin_new_order' | 'admin_support' | 'low_stock'
   | 'platform_payment_submitted' | 'platform_payment_approved' | 'platform_payment_rejected' | 'platform_store_suspended' | 'platform_store_expiring'
-  | 'platform_store_created' | 'platform_new_store' | 'platform_domain_active' | 'team_added';
+  | 'platform_store_created' | 'platform_new_store' | 'platform_domain_active' | 'team_added' | 'platform_service_request' | 'service_request_received';
 
 interface OutboxRow {
   id: string;

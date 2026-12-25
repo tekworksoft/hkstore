@@ -25,24 +25,31 @@ export function useReveal() {
           observer.unobserve(entry.target);
         }
       },
-      { rootMargin: '0px 0px -8% 0px', threshold: 0.06 },
+      { rootMargin: '0px 0px -4% 0px', threshold: 0 },
     );
     const scan = () => {
       document.querySelectorAll(REVEAL).forEach((el) => {
         if (seen.has(el)) return;
         seen.add(el);
         const rect = el.getBoundingClientRect();
-        if (rect.top < window.innerHeight * 0.92) return;
+        if (rect.top < window.innerHeight * 0.92 || rect.height > window.innerHeight * 1.4) return;
         el.classList.add('reveal');
         observer.observe(el);
       });
     };
     scan();
+    const safety = window.setTimeout(() => document.querySelectorAll('.reveal:not(.is-revealed)').forEach((el) => el.classList.add('is-revealed')), 4000);
+    const onScrollEnd = () => {
+      if (window.innerHeight + window.scrollY >= document.body.scrollHeight - 40) document.querySelectorAll('.reveal:not(.is-revealed)').forEach((el) => el.classList.add('is-revealed'));
+    };
+    window.addEventListener('scroll', onScrollEnd, { passive: true });
     const mutations = new MutationObserver(scan);
     mutations.observe(document.getElementById('main') ?? document.body, { childList: true, subtree: true });
     return () => {
       observer.disconnect();
       mutations.disconnect();
+      window.clearTimeout(safety);
+      window.removeEventListener('scroll', onScrollEnd);
     };
   }, [location.pathname]);
 }

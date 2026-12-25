@@ -18,6 +18,7 @@ import { ReportsModule } from './modules/reports/reports.module';
 import { ResourcesModule } from './modules/resources/resources.module';
 import { ReviewsModule } from './modules/reviews/reviews.module';
 import { SeoModule } from './modules/seo/seo.module';
+import { ServicesModule } from './modules/services/services.module';
 import { SetupModule } from './modules/setup/setup.module';
 import { SupportModule } from './modules/support/support.module';
 
@@ -40,6 +41,7 @@ import { SupportModule } from './modules/support/support.module';
     ReportsModule,
     SeoModule,
     SetupModule,
+    ServicesModule,
     PlatformModule,
   ],
   providers: [

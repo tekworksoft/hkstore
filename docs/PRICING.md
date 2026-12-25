@@ -31,6 +31,21 @@ Every paid plan also has a **yearly** version at 10 times the monthly price (2 m
 
 Orders are unlimited on every plan, because limiting orders would punish owners for selling well.
 
+## Done-for-you services
+
+For owners who want your team to do the work. Prices are editable in Super admin → Done-for-you requests → Services and prices.
+
+| Service | Price | What you deliver |
+| --- | --- | --- |
+| Store setup | Rs 9,999 one time | Categories, branding, up to 50 products from the owner's photos, delivery and payment details, domain connection, a 30-minute handover call |
+| Managed store | Rs 14,999 a month | Everything above plus up to 100 product changes a month, weekly offers and banners, order and stock updates, a monthly report, WhatsApp support |
+| Full service | Rs 29,999 a month | A dedicated manager, unlimited product changes, confirmation calls for cash-on-delivery orders, 8 social posts a month, photo editing |
+| Domain connection | Rs 2,500 one time | Register the owner's domain in their name and connect it, domain fee charged at cost |
+
+These are priced on staff time, not software cost. A store assistant in Pakistan costs roughly Rs 50,000 to 70,000 a month and can look after 6 to 8 Managed stores, so each Managed store costs you about Rs 8,000 to 10,000 in time. At Rs 14,999 that leaves a healthy margin, and the owner still pays their normal plan on top. Store setup is about two working days of effort. Full service needs about a third of one person's month per store.
+
+Requests arrive in Super admin → Done-for-you requests and by email. You agree the details with the owner on WhatsApp before any payment; nothing is charged automatically.
+
 ## Why these prices
 
 - **Break-even is low.** Five Starter stores, or three Business stores, cover the fixed cost. Everything after that is profit apart from the small per-store cost.

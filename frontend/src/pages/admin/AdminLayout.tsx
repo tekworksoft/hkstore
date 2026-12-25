@@ -23,7 +23,7 @@ interface NavItem {
 }
 
 const NAV: { label: string; items: NavItem[] }[] = [
-  { label: 'Overview', items: [{ to: '/admin', label: 'Dashboard', icon: 'home', end: true }, { to: '/admin/setup', label: 'Guided setup', icon: 'sparkle' }, { to: '/admin/reports', label: 'Reports', icon: 'chart' }] },
+  { label: 'Overview', items: [{ to: '/admin', label: 'Dashboard', icon: 'home', end: true }, { to: '/admin/setup', label: 'Guided setup', icon: 'sparkle' }, { to: '/admin/services', label: 'Done-for-you help', icon: 'users' }, { to: '/admin/reports', label: 'Reports', icon: 'chart' }] },
   {
     label: 'Sales',
     items: [

@@ -147,3 +147,11 @@ Products, logos and banners can use a direct image link instead of an upload. Pa
 
 - **Quick add** on Products: name, price, stock, category and a picture link. Press Enter and the next one starts.
 - Change **price, stock and status** straight from the product list. Stock can be edited here for products without sizes or colours.
+
+
+Then run `supabase/migrations/20261227000010_managed_services.sql`. It adds done-for-you service requests, the default service prices and two emails.
+
+## Done-for-you services and domains
+
+- **Done-for-you services:** visitors (website section "We run it for you") and owners (dashboard → Done-for-you help) can request store setup or management. Requests appear in Super admin → Done-for-you requests with WhatsApp, call and email buttons, a status and private notes, and they are emailed to the platform team. Prices and wording are edited on the same page. Your team works on a store by opening it from Super admin → Stores → Open dashboard.
+- **Domains:** see `docs/DOMAINS.md` for how free addresses and own domains work and the one-time Cloudflare setup. Super admin → Domains lists every connected domain with Check and Mark as live.

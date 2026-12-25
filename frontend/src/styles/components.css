@@ -650,3 +650,23 @@
 .input-affix-btn:focus-visible { outline: 2px solid var(--focus, var(--ember)); outline-offset: 1px; }
 @keyframes auth-shake { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
 .caps-warning { display: inline-flex; align-items: center; gap: 4px; color: var(--warning, #d97706); font-weight: 700; }
+
+.svc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; }
+.svc-card { color: var(--ink); position: relative; display: flex; flex-direction: column; gap: 12px; padding: 24px 20px 20px; border-radius: 22px; border: 1.5px solid var(--line); background: var(--surface); transition: transform var(--dur-2), box-shadow var(--dur-2), border-color var(--dur-2); animation: rise-in 480ms var(--ease-out, ease) both; animation-delay: calc(var(--i, 0) * 70ms); }
+.svc-card:hover { transform: translateY(-3px); box-shadow: 0 18px 40px rgba(15,17,40,.1); }
+.svc-card[data-popular] { border-color: var(--ember); box-shadow: 0 0 0 4px var(--ember-soft); }
+.svc-card h3 { margin: 0; font-size: var(--step-1); }
+.svc-card p { margin: 0; }
+.svc-card .muted { color: var(--muted); }
+.svc-flag { position: absolute; top: -12px; left: 18px; padding: 4px 10px; border-radius: 999px; background: var(--brand-gradient, var(--ember)); color: #fff; font-size: 11px; font-weight: 800; }
+.svc-price { font-family: var(--font-display); font-size: clamp(1.7rem, 2.6vw, 2.2rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1.05; }
+.svc-price small { display: block; margin-top: 4px; font-size: var(--step--1); font-weight: 600; color: var(--muted); letter-spacing: 0; }
+.svc-card ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; flex: 1; align-content: start; font-size: var(--step--1); }
+.svc-card li { display: flex; gap: 8px; align-items: flex-start; }
+.svc-card li svg { flex: none; margin-top: 2px; color: var(--success, #16a34a); }
+.svc-summary { display: flex; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--ember-soft); }
+.svc-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.svc-done { display: grid; justify-items: center; text-align: center; gap: 10px; padding: 16px; }
+.svc-done h3, .svc-done p { margin: 0; }
+.svc-done-icon { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--success, #16a34a); color: #fff; animation: badge-in 420ms ease both; }
+@media (max-width: 560px) { .svc-form-grid { grid-template-columns: 1fr; } }

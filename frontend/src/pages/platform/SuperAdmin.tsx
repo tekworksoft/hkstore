@@ -20,6 +20,8 @@ import { ResourceConfig, ResourcePage } from '@/pages/admin/ResourcePage';
 import { AdminPageHead, FilterSelect, SearchInput, statusOptions, useAdminList, useListParams } from '@/pages/admin/shared';
 import { usePlatformBrand } from '@/providers/PlatformBrand';
 import { WebsiteSettingsPage } from '@/pages/platform/WebsiteSettings';
+import { ServicesAdminPage } from '@/pages/platform/ServicesAdmin';
+import { DomainsAdminPage } from '@/pages/platform/DomainsAdmin';
 import { DeliveryStatusPanel, EmailLog, EmailStatus, TemplateStudio } from '@/pages/shared/EmailCenter';
 import '@/styles/admin.css';
 import '@/styles/platform.css';
@@ -33,6 +35,8 @@ const NAV: { to: string; label: string; icon: IconName; end?: boolean }[] = [
   { to: '/platform/plans', label: 'Plans', icon: 'layers' },
   { to: '/platform/website', label: 'Website and colours', icon: 'sparkle' },
   { to: '/platform/payment-methods', label: 'Payment accounts', icon: 'settings' },
+  { to: '/platform/services', label: 'Service requests', icon: 'users' },
+  { to: '/platform/domains', label: 'Domains', icon: 'globe' },
   { to: '/platform/emails', label: 'Emails', icon: 'mail' },
 ];
 
@@ -61,6 +65,7 @@ function SuperLayout() {
   const [open, setOpen] = useState(false);
   const brand = usePlatformBrand();
   const counts = useQuery({ queryKey: ['platform', 'overview'], queryFn: () => api<Overview>('/platform/admin/overview'), enabled: isSuperAdmin, refetchInterval: 60_000 });
+  const serviceCounts = useQuery({ queryKey: ['platform', 'service-counts'], queryFn: () => api<{ new: number; open: number }>('/platform/admin/service-requests/counts'), enabled: isSuperAdmin, refetchInterval: 60_000 });
   if (loading) return <PageLoader />;
   if (!session) return <Navigate to="/login?next=/platform" replace />;
   if (!isSuperAdmin) {
@@ -83,6 +88,7 @@ function SuperLayout() {
               <Icon name={item.icon} size={18} />
               {item.label}
               {item.to === '/platform/payments' && Boolean(counts.data?.payments_to_review) && <span className="nav-count">{counts.data!.payments_to_review}</span>}
+              {item.to === '/platform/services' && Boolean(serviceCounts.data?.new) && <span className="nav-count">{serviceCounts.data!.new}</span>}
             </NavLink>
           ))}
         </nav>
@@ -641,6 +647,8 @@ export function SuperAdminApp() {
         <Route path="website" element={<WebsiteSettingsPage />} />
         <Route path="payment-methods" element={<PaymentMethodsPage />} />
         <Route path="emails" element={<EmailsPage />} />
+        <Route path="services" element={<ServicesAdminPage />} />
+        <Route path="domains" element={<DomainsAdminPage />} />
         <Route path="*" element={<Navigate to="/platform" replace />} />
       </Route>
     </Routes>

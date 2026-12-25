@@ -190,6 +190,16 @@ export class SuperAdminController {
     return this.platform.listStores(query);
   }
 
+  @Get('domains')
+  domains() {
+    return this.platform.domainsOverview();
+  }
+
+  @Post('domains/:storeId/check')
+  checkDomain(@Param('storeId', ParseUUIDPipe) storeId: string) {
+    return this.platform.checkDomainFor(storeId);
+  }
+
   @Get('stores/:id')
   store(@Param('id', ParseUUIDPipe) id: string) {
     return this.platform.storeDetail(id);
@@ -234,13 +244,13 @@ export class SuperAdminController {
 
   @Get('settings/:key')
   setting(@Param('key') key: string) {
-    if (!['payment_methods', 'platform', 'limits'].includes(key)) throw new BadRequestException('Unknown setting');
+    if (!['payment_methods', 'platform', 'limits', 'services'].includes(key)) throw new BadRequestException('Unknown setting');
     return this.platform.getSetting(key);
   }
 
   @Put('settings/:key')
   saveSetting(@Param('key') key: string, @Body() dto: SettingValueDto) {
-    if (!['payment_methods', 'platform', 'limits'].includes(key)) throw new BadRequestException('Unknown setting');
+    if (!['payment_methods', 'platform', 'limits', 'services'].includes(key)) throw new BadRequestException('Unknown setting');
     return this.platform.setSetting(key, dto.value);
   }
 

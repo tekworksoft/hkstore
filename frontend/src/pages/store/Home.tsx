@@ -10,7 +10,7 @@ import { money } from '@/lib/format';
 import { Page, ProductCard } from '@/lib/types';
 import { useStore } from '@/providers/StoreProvider';
 
-const TILE_COLORS = ['#6d3bff', '#ff3d8b', '#12c6b0', '#ff8a3d', '#3aa0ff', '#b13bff'];
+const TILE_SHADES = [0, 18, 34, 10, 26, 42];
 
 function useProducts(key: string, query: Record<string, string | number | boolean>) {
   return useQuery({
@@ -59,23 +59,24 @@ export default function Home() {
   const sections = home.sections?.length ? home.sections : ['featured', 'collections', 'new', 'bestsellers', 'values'];
   let index = 0;
   const nextIndex = () => String(++index);
+  const marquee = [...(home.values ?? []).map((v) => v.title), ...(settings.store.tagline ? [settings.store.tagline] : [])].filter(Boolean);
 
   const blocks: Record<string, React.ReactNode> = {
     featured: (
       <section className="section container-wide" key="featured" aria-labelledby="featured-title">
-        <SectionHead index={nextIndex()} eyebrow="Featured" title="The pieces we would buy twice" link={{ to: '/shop?featured=true', label: 'View all' }} />
+        <SectionHead index={nextIndex()} eyebrow="Handpicked" title="Featured products" link={{ to: '/shop?featured=true', label: 'View all' }} />
         <ProductGrid products={featured.data?.items} loading={featured.isPending} count={8} />
       </section>
     ),
     collections: collections.length > 0 && (
       <section className="section container-wide" key="collections">
-        <SectionHead index={nextIndex()} eyebrow="Collections" title="Edited, not endless" />
+        <SectionHead index={nextIndex()} eyebrow="Collections" title="Shop our collections" />
         <div className="collection-tiles">
           {collections.filter((c) => c.is_featured).slice(0, 3).map((c) => (
             <Link key={c.id} to={`/collection/${c.slug}`} className="collection-tile">
               <ProductImage image={c.cover_url ? { url: c.cover_url, alt: c.title } : null} seed={c.slug} title={c.title} ratio="auto" sizes="(min-width: 900px) 33vw, 100vw" />
               <div className="stack" style={{ '--stack-gap': '6px' } as React.CSSProperties}>
-                <span className="eyebrow" style={{ color: 'rgb(247 243 236 / 0.7)' }}>{c.product_count} pieces</span>
+                <span className="eyebrow" style={{ color: 'rgb(247 243 236 / 0.7)' }}>{c.product_count} {c.product_count === 1 ? 'product' : 'products'}</span>
                 <h3>{c.title}</h3>
                 {c.description && <p>{c.description}</p>}
               </div>
@@ -92,13 +93,13 @@ export default function Home() {
     ),
     bestsellers: (
       <section className="section container-wide" key="bestsellers">
-        <SectionHead index={nextIndex()} eyebrow="Most kept" title="Best sellers" link={{ to: '/shop?sort=bestselling', label: 'Shop best sellers' }} />
+        <SectionHead index={nextIndex()} eyebrow="Popular" title="Best sellers" link={{ to: '/shop?sort=bestselling', label: 'Shop best sellers' }} />
         <ProductGrid products={best.data?.items} loading={best.isPending} count={4} />
       </section>
     ),
     values: home.values?.length > 0 && (
       <section className="section container-wide" key="values">
-        <SectionHead index={nextIndex()} eyebrow="Our standard" title="Why it lasts" />
+        <SectionHead index={nextIndex()} eyebrow="Why shop with us" title={`Why ${settings.store.name}`} />
         <div className="values-grid">
           {home.values.map((v) => (
             <div className="value" key={v.title}>
@@ -139,11 +140,13 @@ export default function Home() {
                 Our story
               </ButtonLink>
             </div>
-            <div className="hero-meta">
-              <div><strong>30 days</strong><span>Free returns</span></div>
-              <div><strong>Tracked</strong><span>Fast delivery</span></div>
-              <div><strong>Secure</strong><span>Checkout</span></div>
-            </div>
+            {home.values?.length > 0 && (
+              <div className="hero-meta">
+                {home.values.slice(0, 3).map((v) => (
+                  <div key={v.title}><strong>{v.title}</strong></div>
+                ))}
+              </div>
+            )}
           </div>
           <div className="hero-stage" aria-hidden={!lead}>
             <span className="hero-orbit" />
@@ -175,26 +178,28 @@ export default function Home() {
           </div>
           <div className="category-tiles">
             {categoryTree.map((cat, i) => (
-              <Link key={cat.id} to={`/category/${cat.slug}`} className="category-tile" style={{ '--tile': TILE_COLORS[i % TILE_COLORS.length] } as React.CSSProperties}>
+              <Link key={cat.id} to={`/category/${cat.slug}`} className="category-tile" style={{ '--shade': `${TILE_SHADES[i % TILE_SHADES.length]}%` } as React.CSSProperties}>
                 <strong>{cat.name}</strong>
-                <span>{cat.children.length ? `${cat.children.length} ranges` : 'Explore'} <Icon name="arrowRight" size={16} /></span>
+                <span>{cat.children.length ? `${cat.children.length} ${cat.children.length === 1 ? 'type' : 'types'}` : 'Shop now'} <Icon name="arrowRight" size={16} /></span>
               </Link>
             ))}
           </div>
         </section>
       )}
-      <div className="marquee" aria-hidden="true" style={{ marginTop: 'var(--space-7)' }}>
-        <div className="marquee-track">
-          {[...Array(2)].flatMap((_, n) => ['Free shipping on bigger orders', '30-day easy returns', 'Secure checkout', 'New drops every week', 'Rated 5 stars by customers'].map((t) => <span key={`${n}-${t}`}>{t}</span>))}
+      {marquee.length > 1 && (
+        <div className="marquee" aria-hidden="true" style={{ marginTop: 'var(--space-7)' }}>
+          <div className="marquee-track">
+            {[...Array(3)].flatMap((_, n) => marquee.map((t) => <span key={`${n}-${t}`}>{t}</span>))}
+          </div>
         </div>
-      </div>
+      )}
       {sections.map((key) => blocks[key])}
       <section className="container-wide section">
         <div className="promo-band">
           <div className="stack">
-            <span className="eyebrow">{promo?.subtitle ? 'Members' : 'Welcome offer'}</span>
-            <h2 className="h1">{promo?.title ?? 'Ten percent off your first order.'}</h2>
-            <p style={{ opacity: 0.75, maxWidth: '48ch' }}>{promo?.subtitle ?? 'Create an account and use code WELCOME10 at checkout. Save addresses, track orders and keep a wishlist of things worth keeping.'}</p>
+            <span className="eyebrow">{promo ? 'Offer' : 'Your account'}</span>
+            <h2 className="h1">{promo?.title ?? `Shop faster at ${settings.store.name}.`}</h2>
+            <p style={{ opacity: 0.75, maxWidth: '48ch' }}>{promo?.subtitle ?? 'Create a free account to save your addresses, track every order and check out faster next time.'}</p>
           </div>
           <ButtonLink to={promo?.link_url ?? '/register'} size="lg" iconRight="arrowRight">
             {promo?.cta_label ?? 'Create an account'}

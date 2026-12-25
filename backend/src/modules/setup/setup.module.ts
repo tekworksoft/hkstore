@@ -171,6 +171,12 @@ export class SetupService {
       await this.settings.set(store.id, 'homepage', { ...homepage, heroEyebrow: kit.hero.eyebrow, heroTitle: kit.hero.title, heroSubtitle: kit.hero.subtitle, heroCtaLabel: kit.hero.cta, heroCtaLink: '/shop', values: kit.values }, true);
       const info = (await this.settings.store(store.id)) as unknown as Record<string, unknown>;
       if (!info.tagline || info.tagline === 'Quality products, delivered to your door.') await this.settings.set(store.id, 'store', { ...info, tagline: kit.tagline }, true);
+      const navigation = await this.settings.get<{ main?: { label: string; href: string }[]; footer?: unknown }>(store.id, 'navigation', {});
+      const isDefault = !navigation.main?.length || navigation.main.map((l) => l.label).join('|') === 'Shop all|New arrivals|Sale';
+      if (isDefault) {
+        const top = kit.categories.slice(0, 4).map((c) => ({ label: c.name, href: `/category/${slugify(c.name)}` }));
+        await this.settings.set(store.id, 'navigation', { ...navigation, main: [{ label: 'Shop all', href: '/shop' }, ...top] }, true);
+      }
       result.homepage = true;
     }
 

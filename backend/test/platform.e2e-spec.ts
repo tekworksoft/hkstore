@@ -205,6 +205,10 @@ describe('Multi-store platform (e2e)', () => {
     await db.exec(`update stores set plan_id = (select id from plans where name = 'Business') where slug = 'ali-fashion'`);
     const set = await http.put('/admin/domain').set(auth(ownerToken)).set('x-store-slug', 'ali-fashion').send({ domain: 'https://www.AliFashion.pk/' }).expect(200);
     expect(set.body.custom_domain).toBe('alifashion.pk');
+    const overview = await http.get('/platform/admin/domains').set(auth(superToken)).expect(200);
+    expect(overview.body.domains.map((d: any) => d.custom_domain)).toContain('alifashion.pk');
+    expect(overview.body.setup).toMatchObject({ target: 'stores.storekholo.test', automaticSsl: false });
+    await http.get('/platform/admin/domains').set(auth(ownerToken)).expect(403);
     expect(set.body.domain_status).toBe('pending');
     expect(set.body.instructions[0]).toMatchObject({ type: 'CNAME', name: 'www', value: 'stores.storekholo.test' });
     await http.get('/catalog/products').set('x-store-host', 'alifashion.pk').expect(404);
@@ -403,5 +407,27 @@ describe('Multi-store platform (e2e)', () => {
     const kits = await as(http.get('/admin/setup/kits')).expect(200);
     expect(kits.body.current).toBe('bakery');
     expect(kits.body.kits.map((k: any) => k.id)).toEqual(expect.arrayContaining(['bakery', 'pharmacy', 'fresh', 'books', 'kids', 'sports', 'pets', 'jewellery']));
+  });
+
+  it('offers done-for-you services and tracks requests for the super admin', async () => {
+    const catalogue = await http.get('/platform/services').expect(200);
+    expect(catalogue.body.packages.map((p: any) => p.id)).toEqual(['setup', 'managed', 'full', 'domain']);
+    await http.post('/platform/service-requests').send({ packageId: 'nope', contactName: 'Bilal', phone: '03001234567' }).expect(400);
+    const guest = await http.post('/platform/service-requests').send({ packageId: 'setup', contactName: 'Bilal Ahmed', phone: '0300 1234567', email: 'bilal@example.com', message: 'Please set up my shoe store.' }).expect(201);
+    expect(guest.body.status).toBe('new');
+    const owner = await http.post('/admin/services').set(auth(ownerToken)).set('x-store-slug', 'ali-fashion').send({ packageId: 'managed', contactName: 'Ali', phone: '03211234567' }).expect(201);
+    const mine = await http.get('/admin/services').set(auth(ownerToken)).set('x-store-slug', 'ali-fashion').expect(200);
+    expect(mine.body.requests[0]).toMatchObject({ id: owner.body.id, package_name: 'Managed store', status: 'new' });
+    expect(await db.maybeOne(`select 1 from email_outbox where template_key = 'platform_service_request'`)).toBeTruthy();
+    expect(await db.maybeOne(`select 1 from email_outbox where template_key = 'service_request_received' and to_email = 'bilal@example.com'`)).toBeTruthy();
+    await http.get('/platform/admin/service-requests').set(auth(ownerToken)).expect(403);
+    const list = await http.get('/platform/admin/service-requests?status=new').set(auth(superToken)).expect(200);
+    expect(list.body.items.length).toBe(2);
+    expect(list.body.items.find((r: any) => r.id === owner.body.id).store_name).toBe('Ali Fashion');
+    const updated = await http.patch(`/platform/admin/service-requests/${guest.body.id}`).set(auth(superToken)).send({ status: 'contacted', notes: 'Called, sending invoice.' }).expect(200);
+    expect(updated.body).toMatchObject({ status: 'contacted', notes: 'Called, sending invoice.' });
+    const counts = await http.get('/platform/admin/service-requests/counts').set(auth(superToken)).expect(200);
+    expect(counts.body).toMatchObject({ new: 1, open: 1 });
+    await http.put('/platform/admin/settings/services').set(auth(superToken)).send({ value: { show: true, title: 'Help', text: '', packages: [{ id: 'setup', name: 'Setup', price: 5000, period: 'one time' }] } }).expect(200);
   });
 });

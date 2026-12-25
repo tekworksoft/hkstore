@@ -16,6 +16,7 @@ import { useAuth } from '@/providers/AuthProvider';
 import { useTheme } from '@/providers/ThemeProvider';
 import '@/styles/platform.css';
 import { AnimatedOutlet, useReveal } from '@/components/Motion';
+import { ServiceCards, ServicePackage, ServiceRequestModal, useServiceCatalogue } from '@/pages/shared/Services';
 
 export { usePlatformInfo } from '@/providers/PlatformBrand';
 
@@ -91,6 +92,7 @@ export function PlatformLayout() {
             <NavLink to="/" end>Home</NavLink>
             <SectionLink id="pricing">Pricing</SectionLink>
             <SectionLink id="how">How it works</SectionLink>
+            <SectionLink id="services">We run it for you</SectionLink>
             {session && <NavLink to="/stores">My stores</NavLink>}
             {isSuperAdmin && <NavLink to="/platform">Super admin</NavLink>}
           </nav>
@@ -166,6 +168,7 @@ function PlatformFooter() {
               <li><SectionLink id="features">Features</SectionLink></li>
               <li><SectionLink id="how">How it works</SectionLink></li>
               <li><SectionLink id="pricing">Pricing</SectionLink></li>
+              <li><SectionLink id="services">Done-for-you service</SectionLink></li>
               <li><Link to="/start">Create a store</Link></li>
             </ul>
           </nav>
@@ -243,6 +246,26 @@ export function LegalPage({ kind }: { kind: 'terms' | 'privacy' }) {
   );
 }
 
+function ServicesSection() {
+  const { data } = useServiceCatalogue();
+  const [pkg, setPkg] = useState<ServicePackage | null>(null);
+  if (!data?.show || !data.packages.length) return null;
+  return (
+    <section className="pf-band pf-services" id="services">
+      <div className="container-wide">
+        <div className="pf-section-head">
+          <span className="eyebrow">Done for you</span>
+          <h2 className="h2">{data.title || 'We can run your store for you'}</h2>
+          {data.text && <p className="muted">{data.text}</p>}
+        </div>
+        <ServiceCards packages={data.packages} onChoose={setPkg} />
+        <p className="small muted pf-services-note"><Icon name="message" size={14} /> Prefer to talk first? Send a request and we will WhatsApp you. No payment until you agree.</p>
+      </div>
+      <ServiceRequestModal pkg={pkg} onClose={() => setPkg(null)} />
+    </section>
+  );
+}
+
 export function Landing() {
   const info = usePlatformInfo();
   const brand = usePlatformBrand();
@@ -316,6 +339,8 @@ export function Landing() {
           {info.isPending ? <PageLoader /> : <PlanCards plans={info.data?.plans ?? []} action={(p) => <ButtonLink to={`/start?plan=${p.id}`} block variant={p.sort === 1 ? 'accent' : 'primary'}>{session ? 'Create store' : 'Get started'}</ButtonLink>} />}
         </section>
       )}
+
+      <ServicesSection />
 
       {brand.showCta && (
         <section className="container-wide section">

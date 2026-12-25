@@ -157,7 +157,7 @@ function Reviews({ product }: { product: ProductDetail }) {
               </article>
             ))
           ) : (
-            <EmptyState icon="star" title="Be the first to review">Share how it wears, fits and feels after a few weeks of use.</EmptyState>
+            <EmptyState icon="star" title="Be the first to review">Bought this? Tell other shoppers what you think.</EmptyState>
           )}
           {data && <Pagination page={data.page} pageCount={data.pageCount} onPage={setPage} />}
         </div>
@@ -279,9 +279,9 @@ export default function Product() {
           {variant && canBuy && variant.max_quantity <= 5 && <span className="small" style={{ color: 'var(--warning)', fontWeight: 600 }}>Only {variant.max_quantity} left in stock</span>}
 
           <div className="pdp-perks">
-            <div><Icon name="truck" /> Free standard shipping on qualifying orders</div>
-            <div><Icon name="refresh" /> 30-day returns on unworn items</div>
-            <div><Icon name="shield" /> Secure checkout with trusted payment providers</div>
+            {(settings.homepage.values?.length ? settings.homepage.values.slice(0, 3) : [{ title: 'Delivered to your door', body: '' }, { title: 'Easy returns', body: '' }, { title: 'Secure checkout', body: '' }]).map((v, i) => (
+              <div key={v.title}><Icon name={(['truck', 'refresh', 'shield'] as const)[i]} /> <span><strong>{v.title}</strong>{v.body ? ` · ${v.body}` : ''}</span></div>
+            ))}
           </div>
 
           <div className="accordion">

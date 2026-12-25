@@ -453,6 +453,29 @@ export class PlatformService implements OnModuleInit, OnModuleDestroy {
     return this.domain(store);
   }
 
+  async domainsOverview() {
+    const rows = await this.db.many(
+      `select s.id, s.name, s.slug::text as slug, s.custom_domain::text as custom_domain, s.domain_status, s.domain_checked_at, p.email::text as owner_email, pl.name as plan_name
+       from stores s left join profiles p on p.id = s.owner_id left join plans pl on pl.id = s.plan_id
+       where s.custom_domain is not null order by (s.domain_status = 'active'), s.domain_checked_at desc nulls first limit 500`,
+    );
+    const env = this.config.env;
+    return {
+      domains: rows,
+      setup: {
+        rootDomain: env.PLATFORM_ROOT_DOMAIN,
+        freeAddress: this.config.storeUrl({ slug: 'yourstore' }),
+        target: this.config.cnameTarget,
+        automaticSsl: Boolean(env.CLOUDFLARE_API_TOKEN && env.CLOUDFLARE_ZONE_ID),
+      },
+    };
+  }
+
+  async checkDomainFor(storeId: string) {
+    const store = await this.db.one<{ id: string; slug: string }>(`select id, slug::text as slug from stores where id = $1`, [storeId], 'Store');
+    return this.checkDomain(store as unknown as StoreContext);
+  }
+
   private async pointsToPlatform(domain: string) {
     const target = this.config.cnameTarget.toLowerCase();
     const names = [domain, `www.${domain}`];
