@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useStore } from '@/providers/StoreProvider';
 import { ChangeEvent, DragEvent, FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Button, ButtonLink } from '@/components/ui/Button';
@@ -266,6 +267,25 @@ const SEO_FIELDS: FieldDef[] = [
   { name: 'seoDescription', label: 'SEO description', type: 'textarea' },
 ];
 
+function GooglePreview({ values }: { values: Record<string, any> }) {
+  const { settings } = useStore();
+  const storeName = settings.store.name || 'Your store';
+  const title = String(values.seoTitle || values.title || 'Product title');
+  const plain = String(values.seoDescription || values.description || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  const description = plain || 'Add a description so shoppers know what they are buying.';
+  const slug = String(values.slug || String(values.title || 'product').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'product');
+  const host = typeof window === 'undefined' ? '' : window.location.host;
+  const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
+  return (
+    <div className="gpreview" aria-label="Google preview">
+      <span className="tiny muted">How it may look on Google</span>
+      <div className="gpreview-site"><span className="gpreview-fav">{storeName.slice(0, 1).toUpperCase()}</span><span><strong>{storeName}</strong><br /><span className="tiny">{host} › products › {slug}</span></span></div>
+      <div className="gpreview-title">{cut(title, 60)}{title.length > 60 && <span className="tiny" style={{ color: '#b45309', marginLeft: 6 }}>(too long)</span>}</div>
+      <p className="gpreview-desc">{cut(description, 158)}</p>
+    </div>
+  );
+}
+
 function cartesian(options: { name: string; values: string[] }[]) {
   const usable = options.filter((o) => o.name && o.values.length);
   if (!usable.length) return [{}];
@@ -385,6 +405,7 @@ export function ProductEditor() {
     setCollectionIds(data.collection_ids);
   }, [data]);
 
+  const anotherRef = useRef(false);
   if (!isNew && isPending) return <PageLoader />;
   if (error) return <ErrorState error={error} retry={refetch} />;
 
@@ -406,7 +427,6 @@ export function ProductEditor() {
     return `${base}${suffix ? `-${suffix}` : variants.length > 1 ? `-${index + 1}` : ''}`.slice(0, 64);
   };
 
-  const anotherRef = useRef(false);
 
   const save = async (e?: FormEvent) => {
     e?.preventDefault();
@@ -537,6 +557,7 @@ export function ProductEditor() {
           </div>
           <div className="card">
             <h2 className="card-title">Search engine listing</h2>
+            <GooglePreview values={values} />
             <FormFields fields={SEO_FIELDS} values={values} onChange={(n, v) => setValues((s) => ({ ...s, [n]: v }))} />
           </div>
         </div>

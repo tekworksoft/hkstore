@@ -350,6 +350,10 @@ describe('Commerce flow (e2e)', () => {
     expect(summary.body.inventory.sku_count).toBeGreaterThan(50);
     const trend = await http.get('/admin/reports/trend?days=7').set(auth(adminToken)).expect(200);
     expect(trend.body).toHaveLength(7);
+    const breakdown = await http.get('/admin/reports/breakdown?days=30').set(auth(adminToken)).expect(200);
+    expect(breakdown.body.methods.length).toBeGreaterThanOrEqual(1);
+    expect(breakdown.body.methods[0]).toEqual(expect.objectContaining({ method: expect.any(String), orders: expect.any(Number) }));
+    expect(Array.isArray(breakdown.body.cities)).toBe(true);
     await http.post('/events').send({ sessionId: 'session-abc-123', type: 'page_view' }).expect(204);
     const conversion = await http.get('/admin/reports/conversion').set(auth(adminToken)).expect(200);
     expect(conversion.body.sessions).toBe(1);

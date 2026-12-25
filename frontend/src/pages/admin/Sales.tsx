@@ -6,13 +6,16 @@ import { Button } from '@/components/ui/Button';
 import { DataTable } from '@/components/ui/DataTable';
 import { ProductImage } from '@/components/ui/Display';
 import { Checkbox, SelectField, TextArea, TextField } from '@/components/ui/Field';
-import { Alert, EmptyState, ErrorState, PageLoader, StatusBadge } from '@/components/ui/Feedback';
+import { Alert, EmptyState, ErrorState, PageLoader, StatusBadge, useToast } from '@/components/ui/Feedback';
 import { Icon } from '@/components/ui/Icon';
-import { ConfirmDialog, Modal } from '@/components/ui/Overlay';
+import { ConfirmDialog, Drawer, Modal } from '@/components/ui/Overlay';
 import { api, downloadFile } from '@/lib/api';
 import { date, dateTime, humanize, money, number } from '@/lib/format';
 import { useAuth } from '@/providers/AuthProvider';
 import { PrivateImage } from '@/components/ui/PrivateImage';
+import { Avatar } from '@/components/ui/Menu';
+
+import { customerTier, whatsappLink } from '@/lib/contact';
 import { AdminPageHead, FilterSelect, SearchInput, statusOptions, useAdminList, useAdminMutation, useListParams, useOptions } from './shared';
 
 const ORDER_STATUSES = ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'refunded'];
@@ -38,6 +41,7 @@ export function Orders() {
         <FilterSelect label="Status" value={list.get('status')} options={statusOptions(ORDER_STATUSES)} onChange={(status) => list.set({ status })} />
         <FilterSelect label="Payment" value={list.get('paymentStatus')} options={statusOptions(PAYMENT_STATUSES)} onChange={(paymentStatus) => list.set({ paymentStatus })} />
         <FilterSelect label="Fulfilment" value={list.get('fulfillmentStatus')} options={statusOptions(FULFILMENT_STATUSES)} onChange={(fulfillmentStatus) => list.set({ fulfillmentStatus })} />
+        <FilterSelect label="Receipts" value={list.get('receipt')} options={[{ value: 'to_check', label: 'Receipts to check' }]} onChange={(receipt) => list.set({ receipt })} />
         <input className="input input-sm" style={{ width: 'auto' }} type="date" aria-label="From date" value={list.get('from')} onChange={(e) => list.set({ from: e.target.value })} />
         <input className="input input-sm" style={{ width: 'auto' }} type="date" aria-label="To date" value={list.get('to')} onChange={(e) => list.set({ to: e.target.value })} />
       </div>
@@ -218,6 +222,7 @@ export function OrderDetail() {
           <div className="card">
             <h2 className="card-title">Shipping address</h2>
             <AddressBlock address={order.shipping_address} />
+            <AddressActions order={order} />
           </div>
           {order.tracking_number && (
             <div className="card small stack" style={{ '--stack-gap': '4px' } as React.CSSProperties}>
@@ -269,11 +274,12 @@ export function OrderDetail() {
 
 export function Customers() {
   const list = useListParams();
-  const navigate = useNavigate();
   const groups = useOptions('/admin/customer-groups');
   const { data, isPending } = useAdminList<any>('/admin/customers', list.query);
+  const [peek, setPeek] = useState<string | null>(null);
   return (
     <>
+      <CustomerPanel id={peek} onClose={() => setPeek(null)} />
       <AdminPageHead title="Customers" description={data ? `${number(data.total)} accounts` : undefined} />
       <div className="admin-toolbar">
         <SearchInput value={list.get('q')} onChange={(q) => list.set({ q })} placeholder="Search name, email or phone" />
@@ -289,9 +295,10 @@ export function Customers() {
         rowKey={(r) => r.id}
         sort={list.sort}
         onSort={list.toggleSort}
-        onRowClick={(r) => navigate(`/admin/customers/${r.id}`)}
+        onRowClick={(r) => setPeek(r.id)}
         columns={[
-          { key: 'name', header: 'Customer', primary: true, sortKey: 'email', render: (r) => <span><strong>{r.full_name || '—'}</strong><br /><span className="small muted">{r.email}</span></span> },
+          { key: 'name', header: 'Customer', primary: true, sortKey: 'email', render: (r) => <span className="cust-cell"><Avatar name={r.full_name || r.email} size={34} /><span><strong>{r.full_name || '—'}</strong><br /><span className="small muted">{r.email}</span></span></span> },
+          { key: 'tier', header: 'Type', render: (r) => { const t = customerTier(r.order_count, Number(r.total_spent)); return <span className={`tier tier-${t.key}`}>{t.label}</span>; } },
           { key: 'group_name', header: 'Group', render: (r) => r.group_name ?? '—' },
           { key: 'role', header: 'Role', render: (r) => (r.role === 'customer' ? 'Customer' : <span className="badge badge-ink">{r.role}</span>) },
           { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} /> },
@@ -301,6 +308,94 @@ export function Customers() {
         ]}
       />
     </>
+  );
+}
+
+function AddressActions({ order }: { order: any }) {
+  const toast = useToast();
+  const a = order.shipping_address ?? {};
+  const phone: string | undefined = a.phone;
+  const wa = whatsappLink(phone, `Salam ${String(a.fullName ?? '').split(' ')[0]}, this is about your order #${order.number}.`);
+  const copy = async () => {
+    const text = [a.fullName, a.line1, a.line2, [a.city, a.region, a.postalCode].filter(Boolean).join(' '), a.country, a.phone].filter(Boolean).join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      toast('Address copied');
+    } catch {
+      toast('Could not copy the address', 'error');
+    }
+  };
+  return (
+    <div className="cluster addr-actions" style={{ '--cluster-gap': '6px' } as React.CSSProperties}>
+      <button type="button" className="btn btn-outline btn-sm" onClick={copy}><Icon name="clipboard" size={14} />Copy</button>
+      {wa && <a className="btn btn-outline btn-sm" href={wa} target="_blank" rel="noreferrer"><Icon name="message" size={14} />WhatsApp</a>}
+      {phone && <a className="btn btn-outline btn-sm" href={`tel:${phone.replace(/[^\d+]/g, '')}`}><Icon name="phone" size={14} />Call</a>}
+    </div>
+  );
+}
+
+function CustomerPanel({ id, onClose }: { id: string | null; onClose: () => void }) {
+  const navigate = useNavigate();
+  const { data: c, isPending } = useQuery({ queryKey: ['admin', 'customer', id], queryFn: () => api<any>(`/admin/customers/${id}`), enabled: Boolean(id) });
+  const tier = c ? customerTier(c.stats.order_count, Number(c.stats.total_spent)) : null;
+  const phone = c?.phone || c?.addresses?.find((a: any) => a.phone)?.phone;
+  const wa = whatsappLink(phone, c ? `Salam ${c.full_name?.split(' ')[0] ?? ''}`.trim() : undefined);
+  return (
+    <Drawer
+      open={Boolean(id)}
+      onClose={onClose}
+      title="Customer"
+      width={440}
+      footer={<div className="cluster" style={{ justifyContent: 'flex-end' }}><Button variant="outline" onClick={onClose}>Close</Button><Button icon="user" onClick={() => navigate(`/admin/customers/${id}`)}>Full profile</Button></div>}
+    >
+      {isPending || !c ? <PageLoader /> : (
+        <div className="stack cust-panel">
+          <div className="cust-head">
+            <Avatar name={c.full_name || c.email} size={56} />
+            <div>
+              <strong className="h4">{c.full_name || c.email}</strong>
+              <div className="small muted">{c.email}{phone ? ` · ${phone}` : ''}</div>
+              <div className="cluster" style={{ '--cluster-gap': '6px', marginTop: 6 } as React.CSSProperties}>
+                {tier && <span className={`tier tier-${tier.key}`}>{tier.label}</span>}
+                {c.group_name && <span className="badge">{c.group_name}</span>}
+                {c.status !== 'active' && <StatusBadge status={c.status} />}
+              </div>
+            </div>
+          </div>
+          <div className="cust-stats">
+            <div><span className="tiny muted">Orders</span><strong>{number(c.stats.order_count)}</strong></div>
+            <div><span className="tiny muted">Spent</span><strong>{money(c.stats.total_spent)}</strong></div>
+            <div><span className="tiny muted">Average</span><strong>{money(c.stats.average_order)}</strong></div>
+          </div>
+          <div className="cust-actions">
+            {wa ? <a className="btn btn-outline btn-sm" href={wa} target="_blank" rel="noreferrer"><Icon name="message" size={15} />WhatsApp</a> : <span className="btn btn-outline btn-sm" aria-disabled="true" title="No phone number saved"><Icon name="message" size={15} />WhatsApp</span>}
+            {phone && <a className="btn btn-outline btn-sm" href={`tel:${phone.replace(/[^\d+]/g, '')}`}><Icon name="phone" size={15} />Call</a>}
+            <a className="btn btn-outline btn-sm" href={`mailto:${c.email}`}><Icon name="mail" size={15} />Email</a>
+          </div>
+          <div>
+            <h3 className="eyebrow" style={{ marginBottom: 8 }}>Recent orders</h3>
+            {c.orders.length ? (
+              <div className="cust-orders">
+                {c.orders.slice(0, 5).map((o: any) => (
+                  <Link key={o.id} to={`/admin/orders/${o.id}`} className="cust-order">
+                    <strong>#{o.number}</strong>
+                    <span className="small muted">{date(o.placed_at)}</span>
+                    <StatusBadge status={o.status} />
+                    <strong className="small tabular">{money(o.total, o.currency)}</strong>
+                  </Link>
+                ))}
+              </div>
+            ) : <p className="small muted">No orders yet.</p>}
+          </div>
+          {c.addresses?.[0] && (
+            <div>
+              <h3 className="eyebrow" style={{ marginBottom: 8 }}>Address</h3>
+              <AddressBlock address={c.addresses[0]} />
+            </div>
+          )}
+        </div>
+      )}
+    </Drawer>
   );
 }
 

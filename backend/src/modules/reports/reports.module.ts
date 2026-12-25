@@ -51,7 +51,8 @@ export class ReportsService {
         [days, storeId],
       ),
       this.db.one(
-        `select count(*) filter (where status in ('confirmed', 'processing'))::int as to_fulfil, count(*) filter (where status = 'pending')::int as awaiting_payment
+        `select count(*) filter (where status in ('confirmed', 'processing'))::int as to_fulfil, count(*) filter (where status = 'pending')::int as awaiting_payment,
+           count(*) filter (where receipt_status = 'submitted' and payment_status <> 'paid' and status <> 'cancelled')::int as receipts_to_check
          from orders where store_id = $1`,
         [storeId],
       ),
@@ -75,6 +76,25 @@ export class ReportsService {
       inventory,
       statusBreakdown,
     };
+  }
+
+  async breakdown(storeId: string, days: number) {
+    const [methods, cities] = await Promise.all([
+      this.db.many(
+        `select coalesce(payment_method, case when payment_provider = 'manual' then 'cod' else payment_provider end) as method,
+           count(*)::int as orders, coalesce(sum(total - refunded_total), 0)::numeric(14,2) as revenue
+         from orders where store_id = $2 and ${PAID} and placed_at >= now() - make_interval(days => $1::int)
+         group by 1 order by revenue desc`,
+        [days, storeId],
+      ),
+      this.db.many(
+        `select initcap(lower(trim(shipping_address->>'city'))) as city, count(*)::int as orders, coalesce(sum(total - refunded_total), 0)::numeric(14,2) as revenue
+         from orders where store_id = $2 and ${PAID} and placed_at >= now() - make_interval(days => $1::int) and coalesce(trim(shipping_address->>'city'), '') <> ''
+         group by 1 order by revenue desc limit 8`,
+        [days, storeId],
+      ),
+    ]);
+    return { methods, cities };
   }
 
   trend(storeId: string, days: number) {
@@ -166,6 +186,7 @@ export class ReportsController {
   constructor(private readonly reports: ReportsService) {}
 
   @Get('summary') summary(@CurrentStore() store: StoreContext, @Query() q: RangeQuery) { return this.reports.summary(store.id, q.days); }
+  @Get('breakdown') breakdown(@CurrentStore() store: StoreContext, @Query() q: RangeQuery) { return this.reports.breakdown(store.id, q.days); }
   @Get('trend') trend(@CurrentStore() store: StoreContext, @Query() q: RangeQuery) { return this.reports.trend(store.id, q.days); }
   @Get('best-sellers') bestSellers(@CurrentStore() store: StoreContext, @Query() q: RangeQuery) { return this.reports.bestSellers(store.id, q.days); }
   @Get('products') products(@CurrentStore() store: StoreContext, @Query() q: RangeQuery) { return this.reports.productPerformance(store.id, q.days); }

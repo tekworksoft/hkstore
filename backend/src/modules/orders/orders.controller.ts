@@ -22,6 +22,7 @@ class AdminOrderQuery extends PageQueryDto {
   @ApiPropertyOptional() @IsOptional() @IsIn(Object.keys(STATUS_FLOW)) status?: string;
   @ApiPropertyOptional() @IsOptional() @IsIn(['unpaid', 'pending', 'paid', 'failed', 'refunded', 'partially_refunded']) paymentStatus?: string;
   @ApiPropertyOptional() @IsOptional() @IsIn(['unfulfilled', 'packed', 'shipped', 'delivered', 'returned']) fulfillmentStatus?: string;
+  @ApiPropertyOptional({ enum: ['to_check'] }) @IsOptional() @IsIn(['to_check']) receipt?: string;
   @ApiPropertyOptional() @IsOptional() @IsDateString() from?: string;
   @ApiPropertyOptional() @IsOptional() @IsDateString() to?: string;
 }

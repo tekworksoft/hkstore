@@ -19,6 +19,7 @@ export interface ResourceConfig<T = Record<string, any>> {
   searchPlaceholder?: string;
   intro?: React.ReactNode;
   actions?: React.ReactNode;
+  formSummary?: (values: FormValues) => React.ReactNode;
 }
 
 function cleanValues(values: FormValues, fields: FieldDef[]) {
@@ -97,6 +98,7 @@ export function ResourcePage<T extends { id: string }>({ config }: { config: Res
               save.mutate(editing);
             }}
           >
+            {config.formSummary && <div className="form-summary" aria-live="polite">{config.formSummary(editing.values)}</div>}
             <FormFields fields={fields} values={editing.values} onChange={(name, value) => setEditing({ ...editing, values: { ...editing.values, [name]: value } })} />
           </form>
         )}

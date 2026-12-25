@@ -231,6 +231,10 @@ describe('Multi-store platform (e2e)', () => {
     const orderId = placed.body.order.id;
     const list = await http.get('/admin/orders').set(auth(ownerToken)).set('x-store-slug', 'ali-fashion').expect(200);
     expect(list.body.items.find((o: any) => o.id === orderId).receipt_status).toBe('submitted');
+    const toCheck = await http.get('/admin/orders?receipt=to_check').set(auth(ownerToken)).set('x-store-slug', 'ali-fashion').expect(200);
+    expect(toCheck.body.items.map((o: any) => o.id)).toEqual([orderId]);
+    const summary = await http.get('/admin/reports/summary').set(auth(ownerToken)).set('x-store-slug', 'ali-fashion').expect(200);
+    expect(summary.body.pending.receipts_to_check).toBe(1);
     const image = await http.get(`/admin/orders/${orderId}/receipt`).set(auth(ownerToken)).set('x-store-slug', 'ali-fashion').expect(200);
     expect(image.headers['content-type']).toContain('image/webp');
     await http.get(`/admin/orders/${orderId}/receipt`).set(auth(otherToken)).set('x-store-slug', 'ali-fashion').expect(403);

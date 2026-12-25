@@ -41,6 +41,7 @@ const STATUS_MESSAGES: Record<string, string> = {
 export interface OrderFilters extends PageQueryDto {
   status?: string;
   paymentStatus?: string;
+  receipt?: string;
   fulfillmentStatus?: string;
   from?: string;
   to?: string;
@@ -237,6 +238,7 @@ export class OrdersService {
     const qb = new QueryBuilder().where(`o.store_id = ?`, storeId);
     qb.whereIf(filters.status, `o.status = ?::order_status`);
     qb.whereIf(filters.paymentStatus, `o.payment_status = ?::payment_status`);
+    if (filters.receipt === 'to_check') qb.where(`o.receipt_status = 'submitted' and o.payment_status <> 'paid' and o.status <> 'cancelled'`);
     qb.whereIf(filters.fulfillmentStatus, `o.fulfillment_status = ?::fulfillment_status`);
     qb.whereIf(filters.from, `o.placed_at >= ?::date`);
     qb.whereIf(filters.to, `o.placed_at < ?::date + 1`);

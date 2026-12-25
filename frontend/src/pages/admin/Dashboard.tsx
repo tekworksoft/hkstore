@@ -20,7 +20,7 @@ const RANGES = [7, 30, 90, 365];
 interface Summary {
   current: { revenue: number; orders: number; paid_orders: number; average_order_value: number; customers: number; newCustomers: number };
   change: { revenue: number | null; orders: number | null; averageOrderValue: number | null };
-  pending: { to_fulfil: number; awaiting_payment: number };
+  pending: { to_fulfil: number; awaiting_payment: number; receipts_to_check: number };
   inventory: { sku_count: number; units: number; stock_value: number; out_of_stock: number; low_stock: number };
   statusBreakdown: { status: string; count: number }[];
 }
@@ -115,8 +115,9 @@ export function Dashboard() {
               </div>
             ))}
       </div>
-      {s && (s.pending.to_fulfil > 0 || s.pending.awaiting_payment > 0 || s.inventory.low_stock > 0) && (
+      {s && (s.pending.to_fulfil > 0 || s.pending.awaiting_payment > 0 || s.inventory.low_stock > 0 || s.pending.receipts_to_check > 0) && (
         <div className="cluster" style={{ marginBottom: 16 }}>
+          {s.pending.receipts_to_check > 0 && <Link className="chip chip-attention" to="/admin/orders?receipt=to_check"><StatusBadge status="submitted" label="Receipts" /> {s.pending.receipts_to_check} payment receipt{s.pending.receipts_to_check === 1 ? '' : 's'} to check</Link>}
           {s.pending.to_fulfil > 0 && <Link className="chip" to="/admin/orders?status=confirmed"><StatusBadge status="confirmed" /> {s.pending.to_fulfil} to fulfil</Link>}
           {s.pending.awaiting_payment > 0 && <Link className="chip" to="/admin/orders?status=pending"><StatusBadge status="pending" /> {s.pending.awaiting_payment} awaiting payment</Link>}
           {s.inventory.low_stock + s.inventory.out_of_stock > 0 && <Link className="chip" to="/admin/inventory?lowStock=true"><StatusBadge status="failed" /> {s.inventory.low_stock + s.inventory.out_of_stock} low or out of stock</Link>}
@@ -190,11 +191,33 @@ export function Dashboard() {
   );
 }
 
+const METHOD_LABELS: Record<string, string> = { cod: 'Cash on delivery', bank: 'Bank transfer', easypaisa: 'Easypaisa', jazzcash: 'JazzCash', stripe: 'Card' };
+
+function ShareBars({ rows, empty }: { rows: { key: string; label: string; orders: number; revenue: number }[]; empty: string }) {
+  const total = rows.reduce((sum, r) => sum + Number(r.revenue), 0);
+  if (!rows.length || !total) return <p className="small muted">{empty}</p>;
+  return (
+    <div className="share-bars">
+      {rows.map((r) => {
+        const pct = Math.round((Number(r.revenue) / total) * 100);
+        return (
+          <div key={r.key} className="share-row">
+            <div className="spread"><strong className="small">{r.label}</strong><span className="small tabular">{money(r.revenue)} <span className="muted">· {number(r.orders)} order{r.orders === 1 ? '' : 's'}</span></span></div>
+            <span className="share-track" aria-label={`${pct}% of revenue`}><span style={{ width: `${Math.max(pct, 2)}%` }} /></span>
+            <span className="tiny muted tabular">{pct}%</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function Reports() {
   const [days, setDays] = useState(30);
   const conversion = useReport<{ sessions: number; product_views: number; add_to_cart: number; checkout_start: number; purchases: number; conversionRate: number | null; note: string }>('conversion', days);
   const products = useReport<{ id: string; title: string; views: number; add_to_carts: number; units: number; revenue: number; conversion_rate: number | null }[]>('products', days);
   const trend = useReport<{ date: string; revenue: number; orders: number }[]>('trend', days);
+  const breakdown = useReport<{ methods: { method: string; orders: number; revenue: number }[]; cities: { city: string; orders: number; revenue: number }[] }>('breakdown', days);
   const c = conversion.data;
   const steps = c ? [['Sessions', c.sessions], ['Viewed a product', c.product_views], ['Added to bag', c.add_to_cart], ['Started checkout', c.checkout_start], ['Purchased', c.purchases]] as const : [];
   const top = Math.max(1, ...steps.map(([, v]) => v));
@@ -218,6 +241,16 @@ export function Reports() {
             ))}
           </div>
           {c && <p className="tiny muted" style={{ marginTop: 12 }}>{c.note}</p>}
+        </div>
+      </div>
+      <div className="admin-grid-even" style={{ marginBottom: 16 }}>
+        <div className="card">
+          <h2 className="card-title">How customers paid</h2>
+          {breakdown.data ? <ShareBars rows={breakdown.data.methods.map((m) => ({ key: m.method, label: METHOD_LABELS[m.method] ?? m.method, orders: m.orders, revenue: m.revenue }))} empty="No paid orders in this period yet." /> : <Skeleton height={160} />}
+        </div>
+        <div className="card">
+          <h2 className="card-title">Top cities</h2>
+          {breakdown.data ? <ShareBars rows={breakdown.data.cities.map((m) => ({ key: m.city, label: m.city, orders: m.orders, revenue: m.revenue }))} empty="Cities appear here once paid orders come in." /> : <Skeleton height={160} />}
         </div>
       </div>
       <DataTable
