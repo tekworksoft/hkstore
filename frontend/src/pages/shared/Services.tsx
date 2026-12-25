@@ -1,3 +1,4 @@
+import { Carousel } from '../../components/ui/Carousel';
 import { useQuery } from '@tanstack/react-query';
 import { FormEvent, useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
@@ -33,7 +34,7 @@ export function useServiceCatalogue() {
 
 export function ServiceCards({ packages, onChoose }: { packages: ServicePackage[]; onChoose: (p: ServicePackage) => void }) {
   return (
-    <div className="svc-grid">
+    <Carousel className="svc-grid" label="Services">
       {packages.map((p, i) => (
         <div key={p.id} className="svc-card" data-popular={p.popular || undefined} style={{ '--i': i } as React.CSSProperties}>
           {p.popular && <span className="svc-flag">Most chosen</span>}
@@ -51,7 +52,7 @@ export function ServiceCards({ packages, onChoose }: { packages: ServicePackage[
           <Button block variant={p.popular ? 'accent' : 'outline'} onClick={() => onChoose(p)}>Request this</Button>
         </div>
       ))}
-    </div>
+    </Carousel>
   );
 }
 

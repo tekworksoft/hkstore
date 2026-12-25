@@ -1,3 +1,4 @@
+import { Carousel } from '../ui/Carousel';
 import { memo } from 'react';
 import { Link } from 'react-router';
 import { ProductCard as Product } from '@/lib/types';
@@ -60,7 +61,7 @@ export const ProductCard = memo(function ProductCard({ product, priority }: { pr
   );
 });
 
-export function ProductGrid({ products, loading, count = 8, priorityCount = 0 }: { products?: Product[]; loading?: boolean; count?: number; priorityCount?: number }) {
+export function ProductGrid({ products, loading, count = 8, priorityCount = 0, carousel = false }: { products?: Product[]; loading?: boolean; count?: number; priorityCount?: number; carousel?: boolean }) {
   if (loading || !products) {
     return (
       <div className="product-grid" aria-busy="true">
@@ -74,11 +75,7 @@ export function ProductGrid({ products, loading, count = 8, priorityCount = 0 }:
       </div>
     );
   }
-  return (
-    <div className="product-grid">
-      {products.map((p, i) => (
-        <ProductCard key={p.id} product={p} priority={i < priorityCount} />
-      ))}
-    </div>
-  );
+  const cards = products.map((p, i) => <ProductCard key={p.id} product={p} priority={i < priorityCount} />);
+  if (carousel) return <Carousel className="product-grid product-row" label="Products">{cards}</Carousel>;
+  return <div className="product-grid">{cards}</div>;
 }

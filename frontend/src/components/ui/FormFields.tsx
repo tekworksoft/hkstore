@@ -31,7 +31,7 @@ function ImageField({ def, value, onChange, error }: { def: FieldDef; value: str
       <div className="image-field">
         <div className="image-field-preview" data-broken={value && broken === value ? 'true' : undefined}>{value && broken !== value ? <img src={value} alt="" referrerPolicy="no-referrer" onError={() => setBroken(value)} onLoad={() => setBroken(null)} /> : <Icon name={value ? 'alert' : 'image'} />}</div>
         <div className="stack" style={{ '--stack-gap': '8px', flex: 1, minWidth: 0 } as React.CSSProperties}>
-          <input className="input input-sm" value={value} placeholder="Paste an image link: https://…" onChange={(e) => onChange(e.target.value)} onBlur={(e) => e.target.value && onChange(normaliseImageUrl(e.target.value))} onPaste={(e) => { const t = e.clipboardData.getData('text'); if (t) { e.preventDefault(); onChange(normaliseImageUrl(t)); } }} aria-label={`${def.label} URL`} />
+          <input className="input input-sm" value={value} placeholder="Paste image link" onChange={(e) => onChange(e.target.value)} onBlur={(e) => e.target.value && onChange(normaliseImageUrl(e.target.value))} onPaste={(e) => { const t = e.clipboardData.getData('text'); if (t) { e.preventDefault(); onChange(normaliseImageUrl(t)); } }} aria-label={`${def.label} URL`} />
           <div className="cluster" style={{ '--cluster-gap': '8px' } as React.CSSProperties}>
             <label className="btn btn-outline btn-sm" aria-busy={busy}>
               {busy ? <span className="spinner" aria-hidden="true" /> : <Icon name="upload" size={16} />}

@@ -103,6 +103,7 @@ function SuperLayout() {
           <div className="cluster">
             <button className="icon-btn admin-mobile-toggle" onClick={() => setOpen(true)} aria-label="Open navigation"><Icon name="menu" /></button>
             <span className="small muted hide-mobile">Signed in as <strong>{profile?.email}</strong> · super admin</span>
+            <span className="admin-topbar-title">Super admin</span>
           </div>
           <button className="icon-btn" onClick={toggle} aria-label="Toggle theme"><Icon name={resolved === 'dark' ? 'sun' : 'moon'} /></button>
         </div>

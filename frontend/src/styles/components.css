@@ -670,3 +670,31 @@
 .svc-done h3, .svc-done p { margin: 0; }
 .svc-done-icon { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: var(--success, #16a34a); color: #fff; animation: badge-in 420ms ease both; }
 @media (max-width: 560px) { .svc-form-grid { grid-template-columns: 1fr; } }
+
+.m-carousel-dots { display: none; }
+@media (max-width: 640px) {
+  .m-carousel {
+    display: flex !important;
+    grid-template-columns: none !important;
+    gap: 12px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: var(--gutter);
+    scrollbar-width: none;
+    margin-inline: calc(-1 * var(--gutter)) !important;
+    padding: 16px var(--gutter) 8px;
+    width: calc(100% + 2 * var(--gutter)) !important;
+    max-width: none !important;
+    min-width: 0;
+    align-self: stretch;
+    -webkit-overflow-scrolling: touch;
+  }
+  .m-carousel::-webkit-scrollbar { display: none; }
+  .m-carousel > * { flex: 0 0 min(84%, 320px); min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; }
+  .m-carousel > *:last-child { margin-right: var(--gutter); }
+  .product-row > *, .category-tiles.m-carousel > * { flex-basis: 44%; scroll-snap-stop: normal; }
+  .m-carousel-dots { display: flex; justify-content: center; gap: 6px; margin-top: 10px; }
+  .m-carousel-dots button { width: 7px; height: 7px; padding: 0; border: 0; border-radius: 99px; background: color-mix(in srgb, currentColor 22%, transparent); cursor: pointer; transition: width 320ms cubic-bezier(.2, .9, .25, 1), background 320ms; }
+  .m-carousel-dots button[aria-selected='true'] { width: 22px; background: var(--brand-gradient, var(--ember)); }
+}

@@ -315,7 +315,7 @@ export default function Product() {
           <div className="section-head">
             <h2 className="h2" id="related-title">You may also like</h2>
           </div>
-          <ProductGrid products={product.related.slice(0, 4)} />
+          <ProductGrid products={product.related.slice(0, 8)} carousel />
         </section>
       )}
 

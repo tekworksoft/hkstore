@@ -403,6 +403,7 @@
   position: absolute;
   top: 10px;
   left: 10px;
+  right: 54px;
   display: flex;
   gap: 6px;
   flex-wrap: wrap;
@@ -650,7 +651,9 @@
 .option-group fieldset { border: 0; margin: 0; padding: 0; }
 .pdp-actions { display: grid; grid-template-columns: auto 1fr auto; gap: var(--space-3); align-items: center; }
 .pdp-perks { display: grid; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-3); }
-.pdp-perks div { display: flex; gap: var(--space-3); align-items: center; font-size: var(--step--1); color: var(--ink-2); }
+.pdp-perks div { display: flex; gap: var(--space-3); align-items: flex-start; font-size: var(--step--1); color: var(--ink-2); line-height: 1.5; }
+.pdp-perks svg { flex: none; width: 34px; height: 34px; padding: 8px; border-radius: 12px; background: var(--ember-soft); color: var(--ember); }
+.pdp-perks span { padding-top: 6px; min-width: 0; }
 .pdp-description { white-space: pre-line; color: var(--ink-2); }
 
 .accordion { border-top: 1px solid var(--line); }

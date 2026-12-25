@@ -1,3 +1,4 @@
+import { Carousel } from '../../components/ui/Carousel';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { Seo, siteUrl } from '@/components/Seo';
@@ -88,13 +89,13 @@ export default function Home() {
     new: (
       <section className="section container-wide" key="new">
         <SectionHead index={nextIndex()} eyebrow="Just in" title="New arrivals" link={{ to: '/shop?sort=newest', label: 'Shop new' }} />
-        <ProductGrid products={fresh.data?.items} loading={fresh.isPending} count={4} />
+        <ProductGrid products={fresh.data?.items} loading={fresh.isPending} count={4} carousel />
       </section>
     ),
     bestsellers: (
       <section className="section container-wide" key="bestsellers">
         <SectionHead index={nextIndex()} eyebrow="Popular" title="Best sellers" link={{ to: '/shop?sort=bestselling', label: 'Shop best sellers' }} />
-        <ProductGrid products={best.data?.items} loading={best.isPending} count={4} />
+        <ProductGrid products={best.data?.items} loading={best.isPending} count={4} carousel />
       </section>
     ),
     values: home.values?.length > 0 && (
@@ -176,14 +177,14 @@ export default function Home() {
             <h2 className="h3" id="categories-title">Shop by category</h2>
             <ButtonLink to="/shop" variant="ghost" size="sm" iconRight="arrowRight">See everything</ButtonLink>
           </div>
-          <div className="category-tiles">
+          <Carousel className="category-tiles" label="Categories">
             {categoryTree.map((cat, i) => (
               <Link key={cat.id} to={`/category/${cat.slug}`} className="category-tile" style={{ '--shade': `${TILE_SHADES[i % TILE_SHADES.length]}%` } as React.CSSProperties}>
                 <strong>{cat.name}</strong>
                 <span>{cat.children.length ? `${cat.children.length} ${cat.children.length === 1 ? 'type' : 'types'}` : 'Shop now'} <Icon name="arrowRight" size={16} /></span>
               </Link>
             ))}
-          </div>
+          </Carousel>
         </section>
       )}
       {marquee.length > 1 && (

@@ -1,3 +1,4 @@
+import { Carousel } from '../../components/ui/Carousel';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router';
@@ -306,7 +307,7 @@ export function Landing() {
       {brand.showFeatures && brand.features.length > 0 && (
         <section className="container-wide section" id="features">
           <div className="pf-section-head"><span className="eyebrow">{brand.featuresEyebrow}</span><h2 className="h2">{brand.featuresTitle}</h2></div>
-          <div className="pf-features">
+          <Carousel className="pf-features" label="Features">
             {brand.features.map((f, i) => (
               <div className="pf-feature" key={i}>
                 <span className="pf-feature-icon"><Icon name={f.icon ?? 'check'} /></span>
@@ -314,7 +315,7 @@ export function Landing() {
                 <p className="muted small">{f.body}</p>
               </div>
             ))}
-          </div>
+          </Carousel>
         </section>
       )}
 
@@ -322,9 +323,9 @@ export function Landing() {
         <section className="pf-band" id="how">
           <div className="container-wide">
             <div className="pf-section-head"><span className="eyebrow">{brand.stepsEyebrow}</span><h2 className="h2">{brand.stepsTitle}</h2></div>
-            <ol className="pf-steps">
+            <Carousel as="ol" className="pf-steps" label="How it works">
               {brand.steps.map((step, i) => <li key={i}><strong>{step.title}</strong><span>{step.body}</span></li>)}
-            </ol>
+            </Carousel>
           </div>
         </section>
       )}
@@ -386,7 +387,7 @@ export function PlanCards({ plans, action, selected, onSelect }: { plans: Plan[]
           <button type="button" aria-pressed={yearly} onClick={() => switchTo(true)}>Yearly <span>2 months free</span></button>
         </div>
       )}
-      <div className="pf-plans">
+      <Carousel className="pf-plans" label="Plans">
         {visible.map((plan, i) => {
           const saving = yearlySaving(plan, plans);
           return (
@@ -413,7 +414,7 @@ export function PlanCards({ plans, action, selected, onSelect }: { plans: Plan[]
             </div>
           );
         })}
-      </div>
+      </Carousel>
     </div>
   );
 }

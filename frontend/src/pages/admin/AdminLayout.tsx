@@ -143,6 +143,7 @@ export function AdminLayout() {
           <div className="cluster">
             <button className="icon-btn admin-mobile-toggle" onClick={() => setOpen(true)} aria-label="Open navigation"><Icon name="menu" /></button>
             <span className="small muted hide-mobile">Signed in as <strong>{profile?.email}</strong> · {profile?.role === 'admin' ? 'owner' : profile?.role}</span>
+            <span className="admin-topbar-title">{settings.store.name || store?.name}</span>
           </div>
           <div className="cluster" style={{ '--cluster-gap': '4px' } as React.CSSProperties}>
             <button className="icon-btn" onClick={toggle} aria-label="Toggle theme"><Icon name={resolved === 'dark' ? 'sun' : 'moon'} /></button>
