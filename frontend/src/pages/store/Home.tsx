@@ -10,6 +10,7 @@ import { api } from '@/lib/api';
 import { money } from '@/lib/format';
 import { Page, ProductCard } from '@/lib/types';
 import { useStore } from '@/providers/StoreProvider';
+import { resolveLayout, visibleSections } from '@/lib/homeLayout';
 
 const TILE_SHADES = [0, 18, 34, 10, 26, 42];
 
@@ -57,12 +58,50 @@ export default function Home() {
   const heroProducts = featured.data?.items ?? [];
   const [lead, second] = heroProducts;
   const promo = banners.find((b) => b.placement === 'home_promo');
-  const sections = home.sections?.length ? home.sections : ['featured', 'collections', 'new', 'bestsellers', 'values'];
+  const sections = visibleSections(resolveLayout(home));
   let index = 0;
   const nextIndex = () => String(++index);
   const marquee = [...(home.values ?? []).map((v) => v.title), ...(settings.store.tagline ? [settings.store.tagline] : [])].filter(Boolean);
 
   const blocks: Record<string, React.ReactNode> = {
+    categories: categoryTree.length > 0 && (
+        <section key="categories" className="container-wide" aria-labelledby="categories-title" style={{ paddingTop: 'var(--space-6)' }}>
+          <div className="section-head" style={{ marginBottom: 'var(--space-4)' }}>
+            <h2 className="h3" id="categories-title">Shop by category</h2>
+            <ButtonLink to="/shop" variant="ghost" size="sm" iconRight="arrowRight">See everything</ButtonLink>
+          </div>
+          <Carousel className="category-tiles" label="Categories">
+            {categoryTree.map((cat, i) => (
+              <Link key={cat.id} to={`/category/${cat.slug}`} className="category-tile" style={{ '--shade': `${TILE_SHADES[i % TILE_SHADES.length]}%` } as React.CSSProperties}>
+                <strong>{cat.name}</strong>
+                <span>{cat.children.length ? `${cat.children.length} ${cat.children.length === 1 ? 'type' : 'types'}` : 'Shop now'} <Icon name="arrowRight" size={16} /></span>
+              </Link>
+            ))}
+          </Carousel>
+        </section>
+    ),
+    marquee: marquee.length > 1 && (
+
+        <div key="marquee" className="marquee" aria-hidden="true" style={{ marginTop: 'var(--space-7)' }}>
+          <div className="marquee-track">
+            {[...Array(3)].flatMap((_, n) => marquee.map((t) => <span key={`${n}-${t}`}>{t}</span>))}
+          </div>
+        </div>
+    ),
+    promo: (
+      <section key="promo" className="container-wide section">
+        <div className="promo-band">
+          <div className="stack">
+            <span className="eyebrow">{promo ? 'Offer' : 'Your account'}</span>
+            <h2 className="h1">{promo?.title ?? `Shop faster at ${settings.store.name}.`}</h2>
+            <p style={{ opacity: 0.75, maxWidth: '48ch' }}>{promo?.subtitle ?? 'Create a free account to save your addresses, track every order and check out faster next time.'}</p>
+          </div>
+          <ButtonLink to={promo?.link_url ?? '/register'} size="lg" iconRight="arrowRight">
+            {promo?.cta_label ?? 'Create an account'}
+          </ButtonLink>
+        </div>
+      </section>
+    ),
     featured: (
       <section className="section container-wide" key="featured" aria-labelledby="featured-title">
         <SectionHead index={nextIndex()} eyebrow="Handpicked" title="Featured products" link={{ to: '/shop?featured=true', label: 'View all' }} />
@@ -171,42 +210,7 @@ export default function Home() {
           </div>
         </div>
       </section>
-      {categoryTree.length > 0 && (
-        <section className="container-wide" aria-labelledby="categories-title" style={{ paddingTop: 'var(--space-6)' }}>
-          <div className="section-head" style={{ marginBottom: 'var(--space-4)' }}>
-            <h2 className="h3" id="categories-title">Shop by category</h2>
-            <ButtonLink to="/shop" variant="ghost" size="sm" iconRight="arrowRight">See everything</ButtonLink>
-          </div>
-          <Carousel className="category-tiles" label="Categories">
-            {categoryTree.map((cat, i) => (
-              <Link key={cat.id} to={`/category/${cat.slug}`} className="category-tile" style={{ '--shade': `${TILE_SHADES[i % TILE_SHADES.length]}%` } as React.CSSProperties}>
-                <strong>{cat.name}</strong>
-                <span>{cat.children.length ? `${cat.children.length} ${cat.children.length === 1 ? 'type' : 'types'}` : 'Shop now'} <Icon name="arrowRight" size={16} /></span>
-              </Link>
-            ))}
-          </Carousel>
-        </section>
-      )}
-      {marquee.length > 1 && (
-        <div className="marquee" aria-hidden="true" style={{ marginTop: 'var(--space-7)' }}>
-          <div className="marquee-track">
-            {[...Array(3)].flatMap((_, n) => marquee.map((t) => <span key={`${n}-${t}`}>{t}</span>))}
-          </div>
-        </div>
-      )}
       {sections.map((key) => blocks[key])}
-      <section className="container-wide section">
-        <div className="promo-band">
-          <div className="stack">
-            <span className="eyebrow">{promo ? 'Offer' : 'Your account'}</span>
-            <h2 className="h1">{promo?.title ?? `Shop faster at ${settings.store.name}.`}</h2>
-            <p style={{ opacity: 0.75, maxWidth: '48ch' }}>{promo?.subtitle ?? 'Create a free account to save your addresses, track every order and check out faster next time.'}</p>
-          </div>
-          <ButtonLink to={promo?.link_url ?? '/register'} size="lg" iconRight="arrowRight">
-            {promo?.cta_label ?? 'Create an account'}
-          </ButtonLink>
-        </div>
-      </section>
     </>
   );
 }

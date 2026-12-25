@@ -820,3 +820,45 @@
 .inbox-info .cust-order > :nth-child(2) { grid-area: date; }
 .inbox-info .cust-order > :nth-child(3) { grid-area: status; justify-self: end; }
 .inbox-info .cust-order > :nth-child(4) { grid-area: total; text-align: right; }
+.design { display: grid; grid-template-columns: 296px minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
+.design-sections, .design-settings { position: sticky; top: 76px; display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-3); background: var(--surface); max-height: calc(100dvh - 96px); overflow-y: auto; }
+.design-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.design-row, .design-hero-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius-2); background: var(--surface); position: relative; }
+.design-hero-row { grid-template-columns: auto minmax(0, 1fr); background: var(--paper-2); color: var(--muted); }
+.design-row { cursor: grab; transition: opacity .15s, border-color .15s; }
+.design-row[data-hidden] { opacity: .55; border-style: dashed; }
+.design-row[data-dragging] { opacity: .35; }
+.design-row[data-selected], .design-hero-row[data-selected] { border-color: var(--ember); box-shadow: 0 0 0 3px var(--ember-soft); }
+.design-row[data-drop]::before { content: ''; position: absolute; left: 0; right: 0; top: -5px; height: 3px; border-radius: 3px; background: var(--ember); }
+.design-row-label { display: grid; gap: 1px; min-width: 0; padding: 0; border: 0; background: none; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.design-row-label strong { font-size: var(--step--1); color: var(--ink); }
+.design-row-label > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.design-row-label strong { white-space: normal; line-height: 1.25; }
+.design-row-actions { display: flex; }
+.design-row-actions .icon-btn { width: 28px; height: 28px; }
+.design-row-actions .icon-btn:disabled { opacity: .25; }
+.design-add { pointer-events: none; }
+.design-stage { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.design-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.design-canvas { border: 1px solid var(--line); border-radius: var(--radius-3); background: repeating-conic-gradient(var(--paper-2) 0 25%, transparent 0 50%) 0 0 / 22px 22px; padding: 12px; overflow: hidden; height: calc(100dvh - 190px); min-height: 560px; display: flex; justify-content: center; align-items: flex-start; }
+.design-frame { transform-origin: top center; flex: none; border-radius: 12px; overflow: hidden; box-shadow: 0 24px 60px -24px rgba(15, 23, 42, .45); background: #fff; }
+.design-frame iframe { width: 100%; height: 100%; border: 0; display: block; }
+.design-canvas[data-device='phone'] .design-frame { width: 390px; height: min(800px, calc(100dvh - 220px)); border-radius: 36px; border: 10px solid #0b1220; }
+.design-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.swatch { width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--line); cursor: pointer; padding: 0; display: grid; place-items: center; }
+.swatch[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--ink); }
+.swatch-custom { background: conic-gradient(#f43f5e, #f59e0b, #22c55e, #06b6d4, #6366f1, #d946ef, #f43f5e); color: #fff; position: relative; overflow: hidden; }
+.swatch-custom input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.font-sample { font-size: 28px; font-weight: 700; padding: 10px 12px; border-radius: var(--radius-2); background: var(--paper-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.design-value { display: grid; gap: 6px; padding-bottom: 10px; border-bottom: 1px dashed var(--line); }
+@media (max-width: 1280px) {
+  .design { grid-template-columns: 250px minmax(0, 1fr); }
+  .design-settings { grid-column: 1 / -1; position: static; max-height: none; }
+}
+@media (max-width: 860px) {
+  .design { grid-template-columns: 1fr; }
+  .design-sections { position: static; max-height: none; }
+  .design-canvas { height: 640px; }
+}
+.input-color { padding: 4px; height: 44px; cursor: pointer; }

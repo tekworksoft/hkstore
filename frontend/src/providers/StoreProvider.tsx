@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { createContext, ReactNode, useContext, useMemo } from 'react';
+import { createContext, ReactNode, useContext, useEffect, useMemo, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
-import { useBrandColors, useFavicon } from '@/lib/brand';
+import { useBrandColors, useFavicon, useHeadingFont } from '@/lib/brand';
+import { PREVIEW_MESSAGE } from '@/lib/homeLayout';
 import { configureLocale } from '@/lib/format';
-import { isPlatform, PLATFORM_NAME, storeKey, useActiveStore } from '@/lib/tenant';
-import { Bootstrap, Category } from '@/lib/types';
+import { isDesignPreview, isPlatform, PLATFORM_NAME, storeKey, useActiveStore } from '@/lib/tenant';
+import { Bootstrap, Category, StoreSettings } from '@/lib/types';
 
 interface StoreContextValue extends Bootstrap {
   ready: boolean;
@@ -32,6 +33,24 @@ function useBranding(source: Bootstrap | undefined) {
   const primary = source?.settings.store.primaryColor;
   useBrandColors(primary, primary ? (source?.settings.store as { accentColor?: string } | undefined)?.accentColor || primary : undefined);
   useFavicon(source?.settings.store.faviconUrl);
+  useHeadingFont(source?.settings.store.headingFont);
+}
+
+
+function usePreviewOverride() {
+  const [override, setOverride] = useState<Partial<StoreSettings> | null>(null);
+  useEffect(() => {
+    if (!isDesignPreview) return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin || event.source !== window.parent) return;
+      const data = event.data as { type?: string; settings?: Partial<StoreSettings> } | null;
+      if (data?.type === PREVIEW_MESSAGE && data.settings && typeof data.settings === 'object') setOverride(data.settings);
+    };
+    window.addEventListener('message', onMessage);
+    window.parent.postMessage({ type: `${PREVIEW_MESSAGE}-ready` }, window.location.origin);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+  return override;
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {
@@ -43,17 +62,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     staleTime: 5 * 60_000,
     enabled,
   });
-  useBranding(isPlatform ? undefined : data);
+  const override = usePreviewOverride();
+  const merged = useMemo<Bootstrap | undefined>(() => (data && override ? {
+    ...data,
+    settings: { ...data.settings, ...override, store: { ...data.settings.store, ...(override.store ?? {}) }, homepage: { ...data.settings.homepage, ...(override.homepage ?? {}) } },
+  } : data), [data, override]);
+  useBranding(isPlatform ? undefined : merged);
 
   const value = useMemo<StoreContextValue>(() => {
-    const source = data ?? FALLBACK;
+    const source = merged ?? FALLBACK;
     const settings = { ...FALLBACK.settings, ...source.settings };
     configureLocale({ currency: settings.store.currency, locale: settings.store.locale });
     const roots = source.categories.filter((c) => !c.parent_id);
     const categoryTree = roots.map((root) => ({ ...root, children: source.categories.filter((c) => c.parent_id === root.id) }));
     const missing = error instanceof ApiError && error.status === 404;
     return { ...source, settings, ready: Boolean(data) || missing, missing, categoryTree };
-  }, [data, error]);
+  }, [merged, data, error]);
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

@@ -58,6 +58,7 @@ const NAV: { label: string; items: NavItem[] }[] = [
       { to: '/admin/billing', label: 'Plan and billing', icon: 'card', adminOnly: true },
       { to: '/admin/team', label: 'Team', icon: 'users' },
       { to: '/admin/domain', label: 'Domain', icon: 'globe', adminOnly: true },
+      { to: '/admin/design', label: 'Store design', icon: 'sparkle' },
       { to: '/admin/payments', label: 'Payment methods', icon: 'card' },
       { to: '/admin/shipping', label: 'Shipping', icon: 'truck' },
       { to: '/admin/taxes', label: 'Taxes', icon: 'percent', adminOnly: true },

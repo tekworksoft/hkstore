@@ -2,6 +2,7 @@ import { Carousel } from '../../components/ui/Carousel';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { resolveLanding } from '@/lib/homeLayout';
 import { Seo } from '@/components/Seo';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { Logo } from '@/components/ui/Display';
@@ -306,8 +307,10 @@ export function Landing() {
         </div>
       </section>
 
-      {brand.showFeatures && brand.features.length > 0 && (
-        <section className="container-wide section" id="features">
+      {resolveLanding(brand as unknown as Record<string, unknown>).filter((i) => !i.hidden).map((i) => {
+        switch (i.key) {
+          case 'features': return brand.features.length > 0 && (
+            <section key="features" className="container-wide section" id="features">
           <div className="pf-section-head"><span className="eyebrow">{brand.featuresEyebrow}</span><h2 className="h2">{brand.featuresTitle}</h2></div>
           <Carousel className="pf-features" label="Features">
             {brand.features.map((f, i) => (
@@ -319,13 +322,11 @@ export function Landing() {
             ))}
           </Carousel>
         </section>
-      )}
-
-      <StarterKitsSection />
-      <CompareSection />
-
-      {brand.showSteps && brand.steps.length > 0 && (
-        <section className="pf-band" id="how">
+          );
+          case 'kits': return <StarterKitsSection key="kits" />;
+          case 'compare': return <CompareSection key="compare" />;
+          case 'steps': return brand.steps.length > 0 && (
+            <section key="steps" className="pf-band" id="how">
           <div className="container-wide">
             <div className="pf-section-head"><span className="eyebrow">{brand.stepsEyebrow}</span><h2 className="h2">{brand.stepsTitle}</h2></div>
             <Carousel as="ol" className="pf-steps" label="How it works">
@@ -333,10 +334,9 @@ export function Landing() {
             </Carousel>
           </div>
         </section>
-      )}
-
-      {brand.showPricing && (
-        <section className="container-wide section" id="pricing">
+          );
+          case 'pricing': return (
+            <section key="pricing" className="container-wide section" id="pricing">
           <div className="pf-section-head">
             <span className="eyebrow">{brand.pricingEyebrow}</span>
             <h2 className="h2">{brand.pricingTitle}</h2>
@@ -344,13 +344,11 @@ export function Landing() {
           </div>
           {info.isPending ? <PageLoader /> : <PlanCards plans={info.data?.plans ?? []} action={(p) => <ButtonLink to={`/start?plan=${p.id}`} block variant={p.sort === 1 ? 'accent' : 'primary'}>{session ? 'Create store' : 'Get started'}</ButtonLink>} />}
         </section>
-      )}
-
-      <ServicesSection />
-      <TrustSection />
-
-      {brand.showCta && (
-        <section className="container-wide section">
+          );
+          case 'services': return <ServicesSection key="services" />;
+          case 'trust': return <TrustSection key="trust" />;
+          case 'cta': return (
+            <section key="cta" className="container-wide section">
           <div className="pf-cta">
             <div>
               <h2 className="h2">{brand.ctaTitle}</h2>
@@ -359,7 +357,10 @@ export function Landing() {
             <ButtonLink to="/start" size="lg" variant="primary" iconRight="arrowRight">{brand.ctaButton}</ButtonLink>
           </div>
         </section>
-      )}
+          );
+          default: return null;
+        }
+      })}
     </>
   );
 }

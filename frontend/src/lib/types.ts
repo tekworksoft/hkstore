@@ -97,8 +97,8 @@ export interface NavLink {
 }
 
 export interface StoreSettings {
-  store: { name: string; tagline: string; email: string; supportEmail: string; phone?: string; address?: string; currency: string; locale: string; country: string; social?: Record<string, string>; logoUrl?: string; faviconUrl?: string; primaryColor?: string };
-  homepage: { heroEyebrow: string; heroTitle: string; heroSubtitle: string; heroCtaLabel: string; heroCtaLink: string; sections: string[]; values: { title: string; body: string }[] };
+  store: { name: string; tagline: string; email: string; supportEmail: string; phone?: string; address?: string; currency: string; locale: string; country: string; social?: Record<string, string>; logoUrl?: string; faviconUrl?: string; primaryColor?: string; headingFont?: string };
+  homepage: { heroEyebrow: string; heroTitle: string; heroSubtitle: string; heroCtaLabel: string; heroCtaLink: string; sections: string[]; layout?: { key: string; hidden?: boolean }[]; values: { title: string; body: string }[] };
   navigation: { main: NavLink[]; footer: { title: string; links: NavLink[] }[] };
   seo: { title: string; titleTemplate: string; description: string; ogImage: string };
   content: { about: string; faq: { q: string; a: string }[] };

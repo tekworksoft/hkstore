@@ -23,6 +23,7 @@ import { ResourceConfig, ResourcePage } from '@/pages/admin/ResourcePage';
 import { AdminPageHead, FilterSelect, SearchInput, statusOptions, useAdminList, useListParams } from '@/pages/admin/shared';
 import { usePlatformBrand } from '@/providers/PlatformBrand';
 import { WebsiteSettingsPage } from '@/pages/platform/WebsiteSettings';
+import { LandingEditorPage } from '@/pages/platform/LandingEditor';
 import { ServicesAdminPage } from '@/pages/platform/ServicesAdmin';
 import { DomainsAdminPage } from '@/pages/platform/DomainsAdmin';
 import { DeliveryStatusPanel, EmailLog, EmailStatus, TemplateStudio } from '@/pages/shared/EmailCenter';
@@ -36,6 +37,7 @@ const NAV: { to: string; label: string; icon: IconName; end?: boolean }[] = [
   { to: '/platform/stores', label: 'Stores', icon: 'bag' },
   { to: '/platform/users', label: 'Users', icon: 'users' },
   { to: '/platform/plans', label: 'Plans', icon: 'layers' },
+  { to: '/platform/landing', label: 'Landing page', icon: 'layers' },
   { to: '/platform/website', label: 'Website and colours', icon: 'sparkle' },
   { to: '/platform/payment-methods', label: 'Payment accounts', icon: 'settings' },
   { to: '/platform/services', label: 'Service requests', icon: 'users' },
@@ -749,6 +751,7 @@ export function SuperAdminApp() {
         <Route path="stores/:id" element={<StoreDetailPage />} />
         <Route path="users" element={<UsersPage />} />
         <Route path="plans" element={<ResourcePage config={planConfig} />} />
+        <Route path="landing" element={<LandingEditorPage />} />
         <Route path="website" element={<WebsiteSettingsPage />} />
         <Route path="payment-methods" element={<PaymentMethodsPage />} />
         <Route path="emails" element={<EmailsPage />} />

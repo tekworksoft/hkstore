@@ -62,3 +62,33 @@ export function useFavicon(href?: string | null) {
     };
   }, [href]);
 }
+
+export const HEADING_FONTS: { name: string; query: string | null; stack: string }[] = [
+  { name: 'Plus Jakarta Sans', query: null, stack: "'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif" },
+  { name: 'Playfair Display', query: 'Playfair+Display:wght@500;700', stack: "'Playfair Display', Georgia, serif" },
+  { name: 'Cormorant Garamond', query: 'Cormorant+Garamond:wght@500;700', stack: "'Cormorant Garamond', Georgia, serif" },
+  { name: 'DM Serif Display', query: 'DM+Serif+Display', stack: "'DM Serif Display', Georgia, serif" },
+  { name: 'Poppins', query: 'Poppins:wght@500;700', stack: "'Poppins', ui-sans-serif, system-ui, sans-serif" },
+  { name: 'Space Grotesk', query: 'Space+Grotesk:wght@500;700', stack: "'Space Grotesk', ui-sans-serif, system-ui, sans-serif" },
+  { name: 'Outfit', query: 'Outfit:wght@500;700', stack: "'Outfit', ui-sans-serif, system-ui, sans-serif" },
+];
+
+export function useHeadingFont(name?: string | null) {
+  useEffect(() => {
+    const font = HEADING_FONTS.find((f) => f.name === name);
+    if (!font || !font.query) return;
+    const id = `hk-font-${font.query.split(':')[0]}`;
+    if (!document.getElementById(id)) {
+      const link = document.createElement('link');
+      link.id = id;
+      link.rel = 'stylesheet';
+      link.href = `https://fonts.googleapis.com/css2?family=${font.query}&display=swap`;
+      document.head.appendChild(link);
+    }
+    const root = document.documentElement;
+    root.style.setProperty('--font-display', font.stack);
+    return () => {
+      root.style.removeProperty('--font-display');
+    };
+  }, [name]);
+}
