@@ -19,6 +19,10 @@ A complete, self-hosted e-commerce platform: a premium React storefront, a mini-
 
 **Platform:** Supabase JWT auth (JWKS or HS256) with staff/admin RBAC · RLS on all 32 tables · transactional checkout with row locks (no overselling) · idempotent, signature-verified payment webhooks · email outbox with retries and a Brevo free-plan quota guard · audit trail · rate limiting · security headers · sitemap, robots.txt and edge-rendered product metadata.
 
+## Quick setup
+
+Connect a Supabase project and create every table with one command: `cd backend && npm install && npm run setup`. After pulling new code, run `npm run db:migrate`. See `docs/SETUP.md`.
+
 ## Run locally
 
 Requirements: Node 20+ and PostgreSQL 15+ (or a Supabase project).

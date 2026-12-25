@@ -10,7 +10,10 @@
     "lint": "tsc --noEmit -p tsconfig.json",
     "test": "jest",
     "test:e2e": "jest --config test/jest-e2e.json --runInBand",
-    "db:reset:local": "../supabase/local/reset.sh"
+    "db:reset:local": "../supabase/local/reset.sh",
+    "setup": "node scripts/setup.mjs",
+    "db:migrate": "node scripts/setup.mjs --migrate-only",
+    "make-admin": "node scripts/setup.mjs --make-admin"
   },
   "engines": {
     "node": ">=20.12"
