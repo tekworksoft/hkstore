@@ -662,3 +662,30 @@
 .danger-zone h2 { color: var(--danger); margin: 0 0 var(--space-3); }
 .danger-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
 .danger-row p { margin: 4px 0 0; }
+.pm-card { display: grid; gap: var(--space-4); }
+.pm-row { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; }
+.pm-row p { margin: 2px 0 0; }
+.pm-icon { width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center; color: #fff; font-size: 11px; font-weight: 800; background: #0f172a; }
+.pm-icon[data-type='cod'] { background: var(--ember); }
+.pm-icon[data-type='jazzcash'] { background: #be123c; }
+.pm-icon[data-type='easypaisa'] { background: #15803d; }
+.receipt-banner { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; gap: var(--space-4); align-items: center; padding: var(--space-4); margin-bottom: var(--space-4); border-radius: var(--radius-3); background: color-mix(in srgb, #f59e0b 10%, var(--surface)); border: 1px solid color-mix(in srgb, #f59e0b 45%, var(--line)); animation: rise .35s ease both; }
+.receipt-banner p { margin: 3px 0 0; }
+.receipt-thumb { width: 84px; height: 104px; padding: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--surface); cursor: zoom-in; }
+.receipt-thumb .skeleton { height: 100% !important; }
+.receipt-thumb-img { pointer-events: none; display: block; width: 100%; height: 100%; }
+.receipt-thumb-img img { width: 100%; height: 100%; object-fit: cover; }
+.receipt-check { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-5); align-items: start; }
+.receipt-check .receipt-view img { width: 100%; max-height: 460px; object-fit: contain; border-radius: 12px; background: #0b1220; }
+.receipt-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.receipt-list li { display: flex; gap: 10px; }
+.receipt-list p { margin: 2px 0 0; }
+.receipt-dot { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; flex: none; font-size: 12px; font-weight: 800; }
+.receipt-dot.ok { background: color-mix(in srgb, #16a34a 18%, transparent); color: #15803d; }
+.receipt-dot.ask { background: color-mix(in srgb, #f59e0b 22%, transparent); color: #b45309; }
+@media (max-width: 760px) {
+  .receipt-banner { grid-template-columns: 64px minmax(0, 1fr); }
+  .receipt-banner > .cluster { grid-column: 1 / -1; }
+  .receipt-thumb { width: 64px; height: 80px; }
+  .receipt-check { grid-template-columns: 1fr; }
+}

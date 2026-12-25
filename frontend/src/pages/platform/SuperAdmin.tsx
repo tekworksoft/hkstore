@@ -10,6 +10,7 @@ import { Alert, EmptyState, PageLoader, StatusBadge, useToast } from '@/componen
 import { FormFields } from '@/components/ui/FormFields';
 import { Icon, IconName } from '@/components/ui/Icon';
 import { ConfirmDialog, Modal } from '@/components/ui/Overlay';
+import { PrivateImage } from '@/components/ui/PrivateImage';
 import { api } from '@/lib/api';
 import { date, dateTime, money, number } from '@/lib/format';
 import { activeStore } from '@/lib/tenant';
@@ -240,21 +241,7 @@ function PaymentsPage() {
 }
 
 function ReceiptImage({ id }: { id: string }) {
-  const [url, setUrl] = useState<string | null>(null);
-  const [error, setError] = useState(false);
-  useEffect(() => {
-    let revoke: string | null = null;
-    api<Response>(`/platform/payments/${id}/receipt`, { raw: true })
-      .then((r) => r.blob())
-      .then((b) => setUrl((revoke = URL.createObjectURL(b))))
-      .catch(() => setError(true));
-    return () => {
-      if (revoke) URL.revokeObjectURL(revoke);
-    };
-  }, [id]);
-  if (error) return <Alert kind="warning">The receipt image could not be loaded.</Alert>;
-  if (!url) return <PageLoader />;
-  return <a href={url} target="_blank" rel="noreferrer" className="receipt-view"><img src={url} alt="Payment receipt" /></a>;
+  return <PrivateImage path={`/platform/payments/${id}/receipt`} alt="Payment receipt" />;
 }
 
 function PaymentReview({ payment, onClose }: { payment: any; onClose: () => void }) {

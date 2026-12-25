@@ -220,6 +220,23 @@ export interface OrderView {
   placed_at: string;
   items: OrderItem[];
   events: { type: string; message: string; created_at: string }[];
+  payment_method?: string | null;
+  paymentMethodLabel?: string | null;
+  paymentAccounts?: PaymentAccount[];
+  receipt_status?: 'none' | 'submitted' | 'approved' | 'rejected';
+  receipt_reference?: string | null;
+  receipt_note?: string | null;
+  receipt_uploaded_at?: string | null;
+}
+
+export interface PaymentAccount {
+  id: string;
+  type: 'bank' | 'easypaisa' | 'jazzcash';
+  title?: string;
+  accountName?: string;
+  accountNumber?: string;
+  iban?: string;
+  bank?: string;
 }
 
 export interface Profile {

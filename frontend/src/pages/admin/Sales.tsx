@@ -12,6 +12,7 @@ import { ConfirmDialog, Modal } from '@/components/ui/Overlay';
 import { api, downloadFile } from '@/lib/api';
 import { date, dateTime, humanize, money, number } from '@/lib/format';
 import { useAuth } from '@/providers/AuthProvider';
+import { PrivateImage } from '@/components/ui/PrivateImage';
 import { AdminPageHead, FilterSelect, SearchInput, statusOptions, useAdminList, useAdminMutation, useListParams, useOptions } from './shared';
 
 const ORDER_STATUSES = ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'refunded'];
@@ -54,7 +55,7 @@ export function Orders() {
           { key: 'placed_at', header: 'Date', sortKey: 'placed', render: (r) => <span className="small">{dateTime(r.placed_at)}</span> },
           { key: 'customer', header: 'Customer', render: (r) => <span className="small"><strong>{r.customer_name}</strong><br /><span className="muted">{r.email}</span></span> },
           { key: 'status', header: 'Status', sortKey: 'status', render: (r) => <StatusBadge status={r.status} /> },
-          { key: 'payment_status', header: 'Payment', render: (r) => <StatusBadge status={r.payment_status} /> },
+          { key: 'payment_status', header: 'Payment', render: (r) => <span className="cluster" style={{ '--cluster-gap': '6px' } as React.CSSProperties}><StatusBadge status={r.payment_status} />{r.receipt_status === 'submitted' && r.payment_status !== 'paid' && <span className="badge badge-warning">receipt to check</span>}</span> },
           { key: 'fulfillment_status', header: 'Fulfilment', render: (r) => <StatusBadge status={r.fulfillment_status} /> },
           { key: 'item_count', header: 'Items', align: 'right' },
           { key: 'total', header: 'Total', align: 'right', sortKey: 'total', render: (r) => <strong className="tabular">{money(r.total, r.currency)}</strong> },
@@ -68,7 +69,8 @@ export function Orders() {
 export function OrderDetail() {
   const { id } = useParams();
   const { data: order, isPending, error, refetch } = useQuery({ queryKey: ['admin', 'order', id], queryFn: () => api<any>(`/admin/orders/${id}`) });
-  const [dialog, setDialog] = useState<'ship' | 'refund' | 'cancel' | 'paid' | null>(null);
+  const [dialog, setDialog] = useState<'ship' | 'refund' | 'cancel' | 'paid' | 'receipt' | 'reject' | null>(null);
+  const [rejectNote, setRejectNote] = useState('');
   const [ship, setShip] = useState({ carrier: '', trackingNumber: '', trackingUrl: '' });
   const [refund, setRefund] = useState({ amount: '', reason: '', restock: false });
   const [note, setNote] = useState({ message: '', customerVisible: false });
@@ -78,11 +80,43 @@ export function OrderDetail() {
   const shipMutation = useAdminMutation(() => ({ path: `/admin/orders/${id}/ship`, method: 'POST', body: { carrier: ship.carrier, trackingNumber: ship.trackingNumber, trackingUrl: ship.trackingUrl || undefined } }), { ...opts, success: 'Marked as shipped and customer notified' });
   const refundMutation = useAdminMutation(() => ({ path: `/admin/orders/${id}/refunds`, method: 'POST', body: { amount: Number(refund.amount), reason: refund.reason || undefined, restock: refund.restock } }), { ...opts, success: 'Refund recorded' });
   const paidMutation = useAdminMutation(() => ({ path: `/admin/orders/${id}/mark-paid`, method: 'POST', body: {} }), { ...opts, success: 'Payment recorded' });
+  const approveReceipt = useAdminMutation(() => ({ path: `/admin/orders/${id}/receipt/approve`, method: 'POST' }), { ...opts, success: 'Payment approved. The customer has been emailed.' });
+  const rejectReceipt = useAdminMutation(() => ({ path: `/admin/orders/${id}/receipt/reject`, method: 'POST', body: { note: rejectNote } }), { ...opts, success: 'Receipt rejected. The customer has been asked for a new one.', onSuccess: () => { setRejectNote(''); setDialog(null); refetch(); } });
   const noteMutation = useAdminMutation(() => ({ path: `/admin/orders/${id}/notes`, method: 'POST', body: note }), { ...opts, success: 'Note added', onSuccess: () => { setNote({ message: '', customerVisible: false }); refetch(); } });
 
   if (isPending) return <PageLoader />;
   if (error) return <ErrorState error={error} retry={refetch} />;
   const c = order.currency;
+  const receiptDialogs = (
+    <>
+      <Modal
+        open={dialog === 'receipt'}
+        onClose={() => setDialog(null)}
+        title="Check this receipt"
+        width={760}
+        footer={<><Button variant="outline" onClick={() => setDialog('reject')}>Reject…</Button><Button variant="accent" icon="check" loading={approveReceipt.isPending} onClick={() => approveReceipt.mutate(undefined)}>Approve payment</Button></>}
+      >
+        <div className="receipt-check">
+          <PrivateImage path={`/admin/orders/${id}/receipt`} alt="Payment receipt" />
+          <ul className="receipt-list">
+            <li><span className="receipt-dot ok"><Icon name="check" size={12} /></span><div><strong>Order total</strong><p className="small muted">{money(order.total, c)}. The receipt should show this amount.</p></div></li>
+            <li><span className="receipt-dot ok"><Icon name="check" size={12} /></span><div><strong>Paid by</strong><p className="small muted">{order.paymentMethodLabel}{order.receipt_reference ? ` · Transaction ID ${order.receipt_reference}` : ''}</p></div></li>
+            <li><span className="receipt-dot ask">?</span><div><strong>Did the money arrive?</strong><p className="small muted">Only you can check this. Open your {order.paymentMethodLabel} app or bank statement first.</p></div></li>
+          </ul>
+        </div>
+      </Modal>
+      <Modal
+        open={dialog === 'reject'}
+        onClose={() => setDialog(null)}
+        title="Reject this receipt?"
+        width={480}
+        footer={<><Button variant="outline" onClick={() => setDialog(null)}>Back</Button><Button variant="danger" loading={rejectReceipt.isPending} disabled={rejectNote.trim().length < 3} onClick={() => rejectReceipt.mutate(undefined)}>Reject and tell the customer</Button></>}
+      >
+        <TextArea label="Tell the customer why" rows={3} maxLength={300} value={rejectNote} placeholder="The amount on the receipt does not match the order." onChange={(e) => setRejectNote(e.target.value)} data-autofocus />
+        <p className="tiny muted">We email this to the customer and ask them to upload a new receipt.</p>
+      </Modal>
+    </>
+  );
   const refundable = Math.round((order.total - order.refunded_total) * 100) / 100;
   const transitions: string[] = order.allowedTransitions.filter((s: string) => !['shipped', 'cancelled'].includes(s));
   const canShip = ['confirmed', 'processing', 'partially_refunded'].includes(order.status);
@@ -93,7 +127,7 @@ export function OrderDetail() {
       <AdminPageHead
         title={`Order #${order.number}`}
         back={back('/admin/orders', 'Orders')}
-        description={<>Placed {dateTime(order.placed_at)} · {order.payment_provider}</>}
+        description={<>Placed {dateTime(order.placed_at)} · {order.paymentMethodLabel ?? order.payment_provider}</>}
         actions={
           <>
             {order.payment_status === 'pending' && <Button variant="outline" icon="card" onClick={() => setDialog('paid')}>Mark paid</Button>}
@@ -104,11 +138,28 @@ export function OrderDetail() {
           </>
         }
       />
+      {receiptDialogs}
       <div className="cluster" style={{ marginBottom: 16 }}>
         <StatusBadge status={order.status} label="Order" />
         <StatusBadge status={order.payment_status} label="Payment" />
         <StatusBadge status={order.fulfillment_status} label="Fulfilment" />
       </div>
+      {order.receipt_status === 'submitted' && order.payment_status !== 'paid' && (
+        <div className="receipt-banner">
+          <button type="button" className="receipt-thumb" onClick={() => setDialog('receipt')} aria-label="Open the receipt"><PrivateImage path={`/admin/orders/${id}/receipt`} alt="Payment receipt" className="receipt-thumb-img" /></button>
+          <div>
+            <strong>The customer uploaded a {order.paymentMethodLabel} receipt</strong>
+            <p className="small">{money(order.total, c)}{order.receipt_reference ? ` · Transaction ID ${order.receipt_reference}` : ''}{order.receipt_uploaded_at ? ` · ${dateTime(order.receipt_uploaded_at)}` : ''}</p>
+            <p className="tiny muted">Check your {order.paymentMethodLabel} app for this amount before approving.</p>
+          </div>
+          <div className="cluster">
+            <Button variant="outline" onClick={() => setDialog('receipt')}>Check receipt</Button>
+            <Button variant="accent" icon="check" loading={approveReceipt.isPending} onClick={() => approveReceipt.mutate(undefined)}>Approve payment</Button>
+          </div>
+        </div>
+      )}
+      {order.receipt_status === 'rejected' && order.payment_status !== 'paid' && <div style={{ marginBottom: 16 }}><Alert kind="warning">You rejected the last receipt: {order.receipt_note} The customer can upload a new one.</Alert></div>}
+      {order.paymentMethodLabel && order.receipt_status === 'none' && order.payment_status === 'pending' && order.status !== 'cancelled' && <div style={{ marginBottom: 16 }}><Alert>Waiting for the customer to pay by {order.paymentMethodLabel} and upload a receipt.</Alert></div>}
       {order.status === 'cancelled' && order.payment_status === 'paid' && <div style={{ marginBottom: 16 }}><Alert kind="warning">This order was cancelled after payment. Issue a refund to return the customer’s money.</Alert></div>}
       <div className="admin-grid-2">
         <div className="stack">

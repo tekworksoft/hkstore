@@ -199,6 +199,54 @@ describe('Multi-store platform (e2e)', () => {
     expect(customers.body.items.some((c: any) => c.email === 'shopper@example.com')).toBe(true);
   });
 
+  it('takes a transfer payment with a receipt that the owner approves or rejects', async () => {
+    const host = 'ali-fashion.storekholo.test';
+    const admin = (path: string) => http.post(path).set(auth(ownerToken)).set('x-store-slug', 'ali-fashion');
+    let options = await http.get('/checkout/options').set('x-store-host', host).expect(200);
+    expect(options.body.paymentMethods.map((m: any) => m.id)).toEqual(['cod']);
+    await http.put('/admin/settings/payments').set(auth(ownerToken)).set('x-store-slug', 'ali-fashion')
+      .send({ value: { cod: true, accounts: [{ id: 'a1', type: 'jazzcash', title: 'JazzCash', accountName: 'Ali Khan', accountNumber: '03001234567' }] }, isPublic: true }).expect(200);
+    options = await http.get('/checkout/options').set('x-store-host', host).expect(200);
+    expect(options.body.paymentMethods.map((m: any) => m.id)).toEqual(['cod', 'jazzcash']);
+
+    const product = await http.get('/catalog/products/lawn-suit').set('x-store-host', host).expect(200);
+    const order = async (paymentMethod: string) => {
+      const cart = await http.post('/cart/items').set('x-store-host', host).send({ variantId: product.body.variants[0].id, quantity: 1 }).expect(201);
+      return http.post('/checkout/orders').set('x-store-host', host).set('x-cart-token', cart.body.token)
+        .send({ email: 'guest@example.com', shippingAddress: { fullName: 'Sana Malik', line1: 'House 7, Street 12', city: 'Islamabad', postalCode: '44000', country: 'pk', phone: '+92 300 7654321' }, shippingMethodId: options.body.shippingMethods[0].id, paymentProvider: 'manual', paymentMethod });
+    };
+    expect((await order('easypaisa')).status).toBe(400);
+    const placed = await order('jazzcash');
+    expect(placed.status).toBe(201);
+    const token = placed.body.order.accessToken;
+    const view = await http.get(`/orders/by-token/${token}`).set('x-store-host', host).expect(200);
+    expect(view.body).toMatchObject({ payment_method: 'jazzcash', receipt_status: 'none', paymentMethodLabel: 'JazzCash' });
+    expect(view.body.paymentAccounts[0]).toMatchObject({ accountNumber: '03001234567' });
+
+    await http.post(`/orders/by-token/${token}/receipt`).set('x-store-host', host).field('reference', 'TID1').expect(400);
+    const uploaded = await http.post(`/orders/by-token/${token}/receipt`).set('x-store-host', host)
+      .attach('file', receipt, { filename: 'r.png', contentType: 'image/png' }).field('reference', 'TID 7731');
+    expect(uploaded.status).toBe(201);
+    expect(uploaded.body).toMatchObject({ receipt_status: 'submitted', receipt_reference: 'TID 7731' });
+    const orderId = placed.body.order.id;
+    const list = await http.get('/admin/orders').set(auth(ownerToken)).set('x-store-slug', 'ali-fashion').expect(200);
+    expect(list.body.items.find((o: any) => o.id === orderId).receipt_status).toBe('submitted');
+    const image = await http.get(`/admin/orders/${orderId}/receipt`).set(auth(ownerToken)).set('x-store-slug', 'ali-fashion').expect(200);
+    expect(image.headers['content-type']).toContain('image/webp');
+    await http.get(`/admin/orders/${orderId}/receipt`).set(auth(otherToken)).set('x-store-slug', 'ali-fashion').expect(403);
+
+    const rejected = await admin(`/admin/orders/${orderId}/receipt/reject`).send({ note: 'Amount does not match.' }).expect(201);
+    expect(rejected.body).toMatchObject({ receipt_status: 'rejected', receipt_note: 'Amount does not match.', payment_status: 'pending', has_receipt: true });
+    expect(rejected.body.receipt_path).toBeUndefined();
+    await admin(`/admin/orders/${orderId}/receipt/approve`).expect(409);
+    await http.post(`/orders/by-token/${token}/receipt`).set('x-store-host', host).attach('file', receipt, { filename: 'r.png', contentType: 'image/png' }).expect(201);
+    const approved = await admin(`/admin/orders/${orderId}/receipt/approve`).expect(201);
+    expect(approved.body).toMatchObject({ receipt_status: 'approved', payment_status: 'paid', status: 'confirmed' });
+    const after = await http.get(`/orders/by-token/${token}`).set('x-store-host', host).expect(200);
+    expect(after.body.paymentAccounts).toEqual([]);
+    await http.post(`/orders/by-token/${token}/receipt`).set('x-store-host', host).attach('file', receipt, { filename: 'r.png', contentType: 'image/png' }).expect(409);
+  });
+
   it('connects a custom domain once it is verified', async () => {
     const gated = await http.put('/admin/domain').set(auth(ownerToken)).set('x-store-slug', 'ali-fashion').send({ domain: 'alifashion.pk' }).expect(403);
     expect(gated.body.message).toContain('does not include a custom domain');
