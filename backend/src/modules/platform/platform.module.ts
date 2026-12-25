@@ -277,6 +277,12 @@ export class SuperAdminController {
     return this.platform.users(query);
   }
 
+  @Post('users/:id/two-step/reset')
+  @HttpCode(200)
+  resetTwoStep(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.platform.resetTwoStep(id, user);
+  }
+
   @Patch('users/:id')
   @HttpCode(204)
   async updateUser(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateUserDto, @CurrentUser() user: AuthUser) {

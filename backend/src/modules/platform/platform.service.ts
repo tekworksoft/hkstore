@@ -441,7 +441,27 @@ export class PlatformService implements OnModuleInit, OnModuleDestroy {
        from profiles p ${qb.whereSql} order by ${orderBy(query.sort, query.direction, { created: 'p.created_at', email: 'p.email', name: 'p.full_name', stores: 'stores_owned' }, 'p.created_at desc')} limit ${qb.param(limit)} offset ${qb.param(offset)}`,
       qb.params,
     );
-    return toPage(rows, query);
+    let twoStep: Set<string> | null = null;
+    try {
+      const factors = await this.db.many<{ user_id: string }>(`select distinct user_id from auth.mfa_factors where user_id = any($1::uuid[]) and status::text = 'verified'`, [rows.map((r) => r.id)]);
+      twoStep = new Set(factors.map((f) => f.user_id));
+    } catch {
+      twoStep = null;
+    }
+    return toPage(rows.map((r) => ({ ...r, two_step: twoStep ? twoStep.has(r.id) : null })) as { total_count?: number }[], query);
+  }
+
+  async resetTwoStep(userId: string, actor: AuthUser) {
+    await this.db.one(`select id from profiles where id = $1`, [userId], 'User');
+    let removed = 0;
+    try {
+      const rows = await this.db.many(`delete from auth.mfa_factors where user_id = $1 returning id`, [userId]);
+      removed = rows.length;
+    } catch (error) {
+      throw new BadRequestException(`Two-step sign-in could not be turned off from here (${(error as Error).message}). Remove the factor in the Supabase dashboard under Authentication, Users.`);
+    }
+    await this.audit.log({ actorId: actor.id, action: 'reset_two_step', entity: 'User', entityId: userId, data: { removed } });
+    return { removed };
   }
 
   async updateUser(id: string, dto: { platformRole?: string; status?: string; maxStores?: number | null }, actor: AuthUser) {

@@ -565,12 +565,13 @@ function UsersPage() {
           { key: 'trial_used_at', header: 'Trial', hideOnMobile: true, render: (r) => <span className="small">{r.trial_used_at ? `Used ${date(r.trial_used_at)}` : 'Available'}</span> },
           { key: 'created_at', header: 'Joined', sortKey: 'created', render: (r) => <span className="small">{date(r.created_at)}</span> },
           { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} /> },
-          { key: 'platform_role', header: 'Access', render: (r) => <StatusBadge status={r.platform_role} /> },
+          { key: 'platform_role', header: 'Access', render: (r) => <span className="cluster" style={{ '--cluster-gap': '6px' } as React.CSSProperties}><StatusBadge status={r.platform_role} />{r.two_step && <span className="badge badge-success" title="Two-step sign-in is on"><Icon name="shield" size={12} />2-step</span>}</span> },
           {
             key: 'actions', header: '', align: 'right', render: (r) => (
               <span className="cluster" style={{ '--cluster-gap': '4px', justifyContent: 'end' } as React.CSSProperties}>
                 <Button size="sm" variant="ghost" onClick={() => run(() => api(`/platform/admin/users/${r.id}`, { method: 'PATCH', body: { platformRole: r.platform_role === 'super_admin' ? 'user' : 'super_admin' } }), 'Access updated')}>{r.platform_role === 'super_admin' ? 'Remove super admin' : 'Make super admin'}</Button>
                 <Button size="sm" variant="ghost" onClick={() => run(() => api(`/platform/admin/users/${r.id}`, { method: 'PATCH', body: { status: r.status === 'active' ? 'suspended' : 'active' } }), 'User updated')}>{r.status === 'active' ? 'Suspend' : 'Reactivate'}</Button>
+                {r.two_step && <Button size="sm" variant="ghost" onClick={() => window.confirm(`Turn off two-step sign-in for ${r.email}? Only do this after you have confirmed it is really them.`) && run(() => api(`/platform/admin/users/${r.id}/two-step/reset`, { method: 'POST' }), 'Two-step sign-in turned off')}>Turn off 2-step</Button>}
               </span>
             ),
           },

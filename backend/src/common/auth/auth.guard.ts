@@ -1,4 +1,4 @@
-import { BadRequestException, CanActivate, ExecutionContext, ForbiddenException, HttpException, HttpStatus, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, CanActivate, ExecutionContext, ForbiddenException, HttpException, HttpStatus, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Request } from 'express';
 import { DatabaseService } from '../database/database.service';
@@ -20,6 +20,7 @@ type GuardedRequest = Request & { user?: AuthUser; store?: StoreContext };
 
 @Injectable()
 export class AuthGuard implements CanActivate {
+  private readonly logger = new Logger(AuthGuard.name);
   private readonly identities = new Map<string, { identity: Identity; expires: number }>();
   private readonly memberships = new Map<string, { value: Pick<AuthUser, 'storeRole' | 'groupId' | 'status'>; expires: number }>();
 
@@ -89,6 +90,9 @@ export class AuthGuard implements CanActivate {
     const cached = this.identities.get(token);
     if (cached && cached.expires > Date.now()) return cached.identity;
     const claims = await this.verifier.verify(token);
+    if (claims.aal !== 'aal2' && (await this.needsSecondStep(claims.sub))) {
+      throw new UnauthorizedException('Enter the 6-digit code from your authenticator app to finish signing in.');
+    }
     const row = await this.db.maybeOne<Identity>(
       `insert into profiles (id, email) values ($1, $2)
        on conflict (id) do update set email = coalesce(excluded.email, profiles.email)
@@ -100,6 +104,28 @@ export class AuthGuard implements CanActivate {
     const exp = typeof claims.exp === 'number' ? claims.exp * 1000 : Date.now() + CACHE_TTL_MS;
     this.identities.set(token, { identity: row, expires: Math.min(Date.now() + CACHE_TTL_MS, exp) });
     return row;
+  }
+
+  private readonly secondStep = new Map<string, { value: boolean; expires: number }>();
+  private secondStepUnavailable = false;
+
+  private async needsSecondStep(userId: string) {
+    if (this.secondStepUnavailable) return false;
+    const cached = this.secondStep.get(userId);
+    if (cached && cached.expires > Date.now()) return cached.value;
+    try {
+      const row = await this.db.one<{ required: boolean }>(
+        `select exists (select 1 from auth.mfa_factors where user_id = $1 and status::text = 'verified') as required`,
+        [userId],
+      );
+      if (this.secondStep.size > 5000) this.secondStep.clear();
+      this.secondStep.set(userId, { value: row.required, expires: Date.now() + CACHE_TTL_MS });
+      return row.required;
+    } catch (error) {
+      this.secondStepUnavailable = true;
+      this.logger.warn(`Two-step sign-in cannot be checked on the server: ${(error as Error).message}`);
+      return false;
+    }
   }
 
   private async membership(storeId: string, userId: string) {

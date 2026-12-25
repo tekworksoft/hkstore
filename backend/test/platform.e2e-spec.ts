@@ -30,8 +30,8 @@ import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap';
 import { DatabaseService } from '../src/common/database/database.service';
 
-const sign = (sub: string, email: string) =>
-  new SignJWT({ email }).setProtectedHeader({ alg: 'HS256' }).setSubject(sub).setAudience('authenticated')
+const sign = (sub: string, email: string, extra: Record<string, unknown> = {}) =>
+  new SignJWT({ email, ...extra }).setProtectedHeader({ alg: 'HS256' }).setSubject(sub).setAudience('authenticated')
     .setIssuer(`${SUPABASE_URL}/auth/v1`).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(JWT_SECRET));
 
 describe('Multi-store platform (e2e)', () => {
@@ -513,6 +513,28 @@ describe('Multi-store platform (e2e)', () => {
     expect(after.body).toEqual([]);
     const expiring = await http.get('/platform/admin/stores?attention=receipt').set(auth(superToken)).expect(200);
     expect(expiring.body.items.every((s: any) => s.pending_payments > 0)).toBe(true);
+  });
+
+  it('asks for the second step when an account has two-step sign-in turned on', async () => {
+    const id = randomUUID();
+    await db.exec(`insert into auth.users (id, email) values ($1, $2)`, [id, 'twostep@example.com']);
+    const firstStep = await sign(id, 'twostep@example.com', { aal: 'aal1' });
+    await http.get('/account/me').set(auth(firstStep)).expect(200);
+    await db.exec(`insert into auth.mfa_factors (user_id, factor_type, status) values ($1, 'totp', 'unverified')`, [id]);
+    await http.get('/account/me').set(auth(await sign(id, 'twostep@example.com', { aal: 'aal1', jti: 'a' }))).expect(200);
+    const otherId = randomUUID();
+    await db.exec(`insert into auth.users (id, email) values ($1, $2)`, [otherId, 'twostep2@example.com']);
+    await db.exec(`insert into auth.mfa_factors (user_id, factor_type, status) values ($1, 'totp', 'verified')`, [otherId]);
+    const blocked = await http.get('/account/me').set(auth(await sign(otherId, 'twostep2@example.com', { aal: 'aal1' }))).expect(401);
+    expect(blocked.body.message).toContain('authenticator app');
+    await http.get('/account/me').set(auth(await sign(otherId, 'twostep2@example.com'))).expect(401);
+    const me = await http.get('/account/me').set(auth(await sign(otherId, 'twostep2@example.com', { aal: 'aal2' }))).expect(200);
+    expect(me.body.email).toBe('twostep2@example.com');
+    const listed = await http.get('/platform/admin/users?q=twostep2').set(auth(superToken)).expect(200);
+    expect(listed.body.items[0].two_step).toBe(true);
+    await http.post(`/platform/admin/users/${otherId}/two-step/reset`).set(auth(ownerToken)).expect(403);
+    const reset = await http.post(`/platform/admin/users/${otherId}/two-step/reset`).set(auth(superToken)).expect(200);
+    expect(reset.body.removed).toBe(1);
   });
 
   it('lets only the owner delete their own store after typing its address', async () => {

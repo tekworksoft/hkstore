@@ -206,6 +206,7 @@ function Security() {
           </div>
         </Section>
       </form>
+      <TwoStepSection />
       <Section title="Where you are signed in">
         <Row label="This device" hint={lastSignIn ? `Signed in ${dateTime(lastSignIn)}` : undefined}>
           <span className="badge badge-success">Current</span>
@@ -218,6 +219,118 @@ function Security() {
         </Row>
       </Section>
     </>
+  );
+}
+
+function qrSource(qr: string) {
+  const m = /^data:image\/svg\+xml;(?:utf-8|charset=utf-8),([\s\S]*)$/i.exec(qr);
+  if (!m) return qr;
+  const body = m[1]!.trimStart().startsWith('<') ? encodeURIComponent(m[1]!) : m[1]!;
+  return `data:image/svg+xml;charset=utf-8,${body}`;
+}
+
+function TwoStepSection() {
+  const { twoStep, refreshTwoStep } = useAuth();
+  const toast = useToast();
+  const [setup, setSetup] = useState<{ factorId: string; qr: string; secret: string } | null>(null);
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmOff, setConfirmOff] = useState(false);
+
+  const start = async () => {
+    setBusy('start');
+    setError(null);
+    try {
+      const sb = await requireSupabase();
+      const { data: factors } = await sb.auth.mfa.listFactors();
+      for (const f of factors?.all ?? []) if (f.status !== 'verified') await sb.auth.mfa.unenroll({ factorId: f.id });
+      const { data, error: err } = await sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: `Authenticator ${new Date().toISOString().slice(0, 16)}` });
+      if (err || !data) throw new Error(err?.message ?? 'Could not start two-step sign-in.');
+      setSetup({ factorId: data.id, qr: qrSource(data.totp.qr_code), secret: data.totp.secret });
+      setCode('');
+    } catch (e) {
+      setError(/not enabled|disabled/i.test((e as Error).message) ? 'Two-step sign-in is switched off for this platform. Ask the platform team to turn on TOTP in Supabase.' : (e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const confirm = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!setup || code.length !== 6) return;
+    setBusy('confirm');
+    setError(null);
+    try {
+      const { error: err } = await (await requireSupabase()).auth.mfa.challengeAndVerify({ factorId: setup.factorId, code });
+      if (err) throw new Error(/invalid|expired/i.test(err.message) ? 'That code is not right. Check the time on your phone and try the newest code.' : err.message);
+      setSetup(null);
+      refreshTwoStep();
+      toast('Two-step sign-in is on');
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const cancel = async () => {
+    if (setup) await (await requireSupabase()).auth.mfa.unenroll({ factorId: setup.factorId }).catch(() => undefined);
+    setSetup(null);
+    setError(null);
+  };
+
+  const turnOff = async () => {
+    setBusy('off');
+    setError(null);
+    try {
+      const sb = await requireSupabase();
+      const { data: factors } = await sb.auth.mfa.listFactors();
+      for (const f of factors?.totp ?? []) {
+        const { error: err } = await sb.auth.mfa.unenroll({ factorId: f.id });
+        if (err) throw new Error(err.message);
+      }
+      setConfirmOff(false);
+      refreshTwoStep();
+      toast('Two-step sign-in is off');
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <Section title="Two-step sign-in" description="After your password, also enter a code from an authenticator app such as Google Authenticator or Microsoft Authenticator. Someone who learns your password still cannot get in.">
+      {error && <Alert kind="danger">{error}</Alert>}
+      {setup ? (
+        <form className="two-step-setup" onSubmit={confirm}>
+          <img src={setup.qr} alt="QR code to add StoreKholo to your authenticator app" width={180} height={180} />
+          <div className="stack">
+            <ol className="small two-step-steps">
+              <li>Open your authenticator app and tap <strong>Add</strong> or <strong>+</strong>.</li>
+              <li>Scan this QR code. If you cannot scan, type this key: <code className="mono two-step-secret">{setup.secret}</code></li>
+              <li>Enter the 6-digit code the app shows.</li>
+            </ol>
+            <TextField label="6-digit code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} />
+            <div className="cluster">
+              <Button type="submit" loading={busy === 'confirm'} disabled={code.length !== 6}>Turn on</Button>
+              <Button variant="ghost" onClick={cancel}>Cancel</Button>
+            </div>
+          </div>
+        </form>
+      ) : twoStep.enabled ? (
+        <Row label={<span className="cluster" style={{ '--cluster-gap': '8px' } as React.CSSProperties}>Authenticator app <span className="badge badge-success">On</span></span>} hint="You enter a code each time you sign in on a new device.">
+          {confirmOff ? (
+            <span className="cluster"><Button variant="danger" size="sm" loading={busy === 'off'} onClick={turnOff}>Yes, turn off</Button><Button variant="ghost" size="sm" onClick={() => setConfirmOff(false)}>Keep it on</Button></span>
+          ) : <Button variant="outline" size="sm" onClick={() => setConfirmOff(true)}>Turn off</Button>}
+        </Row>
+      ) : (
+        <Row label={<span className="cluster" style={{ '--cluster-gap': '8px' } as React.CSSProperties}>Authenticator app <span className="badge">Off</span></span>} hint="Takes about a minute. You need your phone.">
+          <Button size="sm" icon="shield" loading={busy === 'start'} onClick={start}>Turn on</Button>
+        </Row>
+      )}
+    </Section>
   );
 }
 

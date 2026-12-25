@@ -5,6 +5,7 @@ import { api, cartToken, setTokenGetter } from '@/lib/api';
 import { authConfigured, getSupabase, requireSupabase } from '@/lib/supabase';
 import { Profile } from '@/lib/types';
 import { isPlatform, STORE_BASE, storeKey, useActiveStore } from '@/lib/tenant';
+import { SecondStepGate } from '@/components/SecondStepGate';
 
 interface AuthContextValue {
   session: Session | null;
@@ -21,6 +22,8 @@ interface AuthContextValue {
   updatePassword: (password: string) => Promise<void>;
   verifyEmailLink: (tokenHash: string, type: 'signup' | 'email' | 'recovery' | 'invite' | 'magiclink' | 'email_change') => Promise<void>;
   refreshProfile: () => void;
+  twoStep: { required: boolean; enabled: boolean };
+  refreshTwoStep: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -58,12 +61,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [queryClient]);
 
+  const token = session?.access_token ?? null;
+  const sessionUser = session?.user.id ?? null;
+  const [twoStep, setTwoStep] = useState<{ user: string | null; required: boolean; enabled: boolean; factorId: string | null }>({ user: null, required: false, enabled: false, factorId: null });
+  const [twoStepTick, setTwoStepTick] = useState(0);
+  useEffect(() => {
+    if (!token) {
+      setTwoStep({ user: null, required: false, enabled: false, factorId: null });
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      const sb = await requireSupabase();
+      const [{ data: level }, { data: factors }] = await Promise.all([sb.auth.mfa.getAuthenticatorAssuranceLevel(), sb.auth.mfa.listFactors()]);
+      const verified = factors?.totp.find((f) => f.status === 'verified') ?? null;
+      const required = Boolean(verified && level && level.nextLevel === 'aal2' && level.currentLevel !== 'aal2');
+      if (!cancelled) setTwoStep({ user: sessionUser, required, enabled: Boolean(verified), factorId: verified?.id ?? null });
+    })().catch(() => {
+      if (!cancelled) setTwoStep({ user: sessionUser, required: false, enabled: false, factorId: null });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, sessionUser, twoStepTick]);
+  const twoStepChecked = !sessionUser || twoStep.user === sessionUser;
+
   const userId = session?.user.id;
   const active = useActiveStore();
   const profileQuery = useQuery({
     queryKey: ['account', 'me', userId, storeKey(), active],
     queryFn: () => api<Profile>('/account/me'),
-    enabled: Boolean(userId),
+    enabled: Boolean(userId) && twoStepChecked && !twoStep.required,
     staleTime: 60_000,
     retry: 1,
   });
@@ -125,12 +153,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (error) throw new Error(/expired|invalid/i.test(error.message) ? 'This link has expired or was already used. Request a new one below.' : error.message);
   }, []);
 
+  const verifySecondStep = useCallback(async (code: string) => {
+    if (!twoStep.factorId) throw new Error('Two-step sign-in is not set up for this account.');
+    const sb = await requireSupabase();
+    const { error } = await sb.auth.mfa.challengeAndVerify({ factorId: twoStep.factorId, code });
+    if (error) throw new Error(/invalid|expired/i.test(error.message) ? 'That code is not right or has expired. Try the newest code in your app.' : error.message);
+    const { data } = await sb.auth.getSession();
+    setSession(data.session);
+    await mergeCart();
+  }, [twoStep.factorId, mergeCart]);
+
   const value = useMemo<AuthContextValue>(() => {
     const profile = profileQuery.data ?? null;
     return {
       session,
       profile,
-      loading: initializing || (Boolean(userId) && profileQuery.isPending),
+      twoStep: { required: twoStep.required, enabled: twoStep.enabled },
+      refreshTwoStep: () => setTwoStepTick((t) => t + 1),
+      loading: initializing || !twoStepChecked || (Boolean(userId) && !twoStep.required && profileQuery.isPending),
       isStaff: profile?.role === 'staff' || profile?.role === 'admin',
       isAdmin: profile?.role === 'admin',
       isSuperAdmin: profile?.platform_role === 'super_admin',
@@ -143,9 +183,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       verifyEmailLink,
       refreshProfile: () => void profileQuery.refetch(),
     };
-  }, [session, profileQuery, initializing, userId, signIn, signUp, signOut, sendPasswordReset, updatePassword]);
+  }, [session, profileQuery, initializing, userId, signIn, signUp, signOut, sendPasswordReset, updatePassword, twoStep, twoStepChecked]);
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider value={value}>
+      {twoStep.required && twoStep.user === sessionUser ? <SecondStepGate email={session?.user.email} onVerify={verifySecondStep} onSignOut={signOut} /> : children}
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth() {
