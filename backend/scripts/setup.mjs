@@ -257,7 +257,7 @@ async function main() {
     root = (await ask('Your main domain', backend.PLATFORM_ROOT_DOMAIN && backend.PLATFORM_ROOT_DOMAIN !== 'localhost' ? backend.PLATFORM_ROOT_DOMAIN : 'storekholo.pages.dev')).replace(/^https?:\/\//, '').replace(/\/.*$/, '');
     site = `https://${root}`;
     pathStores = /\.(pages|workers)\.dev$|\.onrender\.com$/.test(root);
-    api = await ask('API address', backend.API_URL && !backend.API_URL.includes('localhost') ? backend.API_URL : pathStores ? 'https://storekholo-api.onrender.com' : `https://api.${root}`);
+    api = await ask('API address', backend.API_URL && !backend.API_URL.includes('localhost') ? backend.API_URL : pathStores ? 'https://storekholo-api.netlify.app' : `https://api.${root}`);
   }
 
   console.log(`\n${c.bold('4. Emails (optional)')}`);

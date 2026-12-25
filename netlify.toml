@@ -1,0 +1,23 @@
+[build]
+  base = "backend"
+  command = "npm run build:netlify"
+  publish = "netlify-build/public"
+  functions = "netlify-build/functions"
+  ignore = "[ \"$CACHED_COMMIT_REF\" = \"$COMMIT_REF\" ] && exit 1; git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- . ../netlify.toml"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[functions]
+  node_bundler = "esbuild"
+  external_node_modules = ["sharp"]
+  ignored_node_modules = ["@nestjs/microservices", "@nestjs/websockets", "@fastify/static", "class-transformer", "pg-native", "swagger-ui-dist"]
+
+[functions.cron]
+  schedule = "*/30 * * * *"
+
+[[redirects]]
+  from = "/*"
+  to = "/.netlify/functions/api/:splat"
+  status = 200
+  force = true

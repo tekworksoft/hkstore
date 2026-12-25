@@ -26,7 +26,7 @@ export class OrdersModule implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
-    if (this.config.env.NODE_ENV === 'test') return;
+    if (this.config.env.NODE_ENV === 'test' || this.config.env.SERVERLESS) return;
     this.timer = setInterval(() => {
       this.orders.expireStalePayments().catch((e: Error) => this.logger.warn(`Stale payment sweep failed: ${e.message}`));
     }, 10 * 60_000);

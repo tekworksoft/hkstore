@@ -48,7 +48,7 @@ export class PlatformService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
-    if (this.config.env.NODE_ENV === 'test') return;
+    if (this.config.env.NODE_ENV === 'test' || this.config.env.SERVERLESS) return;
     this.timer = setInterval(() => void this.sweep().catch((e: Error) => this.logger.warn(`Subscription sweep failed: ${e.message}`)), 30 * 60_000);
     this.timer.unref();
   }

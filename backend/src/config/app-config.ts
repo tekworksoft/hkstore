@@ -48,6 +48,7 @@ export const envSchema = z.object({
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
   ENABLE_API_DOCS: bool,
   EMAIL_WORKER_ENABLED: boolOn,
+  SERVERLESS: bool,
 });
 
 export type Env = z.infer<typeof envSchema>;

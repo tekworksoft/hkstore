@@ -45,6 +45,7 @@ export class EmailService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit() {
     if (this.config.env.NODE_ENV === 'test') return;
+    if (this.config.env.SERVERLESS) return;
     if (!this.config.env.EMAIL_WORKER_ENABLED) {
       this.logger.warn('EMAIL_WORKER_ENABLED is false: emails are queued but not sent. Set EMAIL_WORKER_ENABLED=true to send them.');
       return;
@@ -55,7 +56,7 @@ export class EmailService implements OnModuleInit, OnModuleDestroy {
   }
 
   private kick() {
-    if (!this.config.env.EMAIL_WORKER_ENABLED || this.config.env.NODE_ENV === 'test' || this.kickTimer) return;
+    if (!this.config.env.EMAIL_WORKER_ENABLED || this.config.env.NODE_ENV === 'test' || this.config.env.SERVERLESS || this.kickTimer) return;
     this.kickTimer = setTimeout(() => {
       this.kickTimer = undefined;
       void this.processOutbox();

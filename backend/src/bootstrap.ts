@@ -24,7 +24,7 @@ export function configureApp(app: NestExpressApplication) {
       referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     }),
   );
-  app.use(compression());
+  if (!env.SERVERLESS) app.use(compression());
   app.useBodyParser('json', { limit: '1mb' });
   app.enableCors({
     origin: true,
@@ -35,7 +35,7 @@ export function configureApp(app: NestExpressApplication) {
     maxAge: 600,
   });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true, forbidUnknownValues: true, transformOptions: { enableImplicitConversion: false } }));
-  app.enableShutdownHooks();
+  if (!env.SERVERLESS) app.enableShutdownHooks();
 
   if (!config.isProduction) {
     for (const bucket of ['product-media', 'store-media']) {
