@@ -324,6 +324,16 @@ export class PlatformService implements OnModuleInit, OnModuleDestroy {
     return this.storeDetail(id);
   }
 
+  async deleteOwnStore(store: StoreContext, actor: AuthUser, confirm: string) {
+    if (store.ownerId !== actor.id) throw new ForbiddenException('Only the store owner can delete this store.');
+    if (confirm.trim().toLowerCase() !== store.slug.toLowerCase()) throw new BadRequestException('Type the store address exactly to confirm.');
+    await this.db.one(`delete from stores where id = $1 and owner_id = $2 returning id`, [store.id, actor.id], 'Store');
+    this.resolver.invalidate();
+    this.guard.invalidate(actor.id);
+    await this.audit.log({ actorId: actor.id, action: 'delete', entity: 'Store', entityId: store.id, data: { slug: store.slug, by: 'owner' } });
+    await this.notifications.notify({ audience: 'platform', type: 'store_deleted', title: `Store deleted: ${store.name}`, body: `${store.slug} · deleted by its owner ${actor.email ?? ''}`.trim() }).catch(() => undefined);
+  }
+
   async deleteStore(id: string, actor: AuthUser) {
     await this.db.one(`delete from stores where id = $1 returning id`, [id], 'Store');
     this.resolver.invalidate();

@@ -9,6 +9,13 @@ import { date, money, number } from '@/lib/format';
 import { Page } from '@/lib/types';
 import { GettingStarted } from './GettingStarted';
 import { AdminPageHead } from './shared';
+import { useAuth } from '@/providers/AuthProvider';
+import { useStore } from '@/providers/StoreProvider';
+
+function greeting() {
+  const h = new Date().getHours();
+  return h < 5 ? 'Working late' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+}
 
 const RANGES = [7, 30, 90, 365];
 
@@ -81,6 +88,10 @@ export function Dashboard() {
   const low = useReport<{ id: string; product_id: string; sku: string; title: string; variant_title: string; stock: number }[]>('low-stock', days);
   const recent = useQuery({ queryKey: ['admin', '/admin/orders', 'recent'], queryFn: () => api<Page<any>>('/admin/orders', { query: { pageSize: 6 } }) });
   const s = summary.data;
+  const { profile } = useAuth();
+  const { settings, store } = useStore();
+  const first = profile?.full_name?.trim().split(/\s+/)[0];
+  const storeName = settings.store.name || store?.name;
 
   const kpis = s
     ? [
@@ -93,11 +104,11 @@ export function Dashboard() {
 
   return (
     <>
-      <AdminPageHead title="Dashboard" description="A live view of sales, fulfilment and stock." actions={<RangePicker days={days} onChange={setDays} />} />
+      <AdminPageHead title={`${greeting()}${first ? `, ${first}` : ''}`} description={`Here is how ${storeName || 'your store'} is doing.`} actions={<RangePicker days={days} onChange={setDays} />} />
       <GettingStarted />
       <div className="kpis">
         {summary.isPending
-          ? Array.from({ length: 4 }, (_, i) => <div key={i} className="card"><Skeleton height={60} /></div>)
+          ? Array.from({ length: 4 }, (_, i) => <div key={i} className="card kpi" aria-hidden="true"><Skeleton width="45%" height={11} /><Skeleton width="70%" height={28} style={{ margin: '8px 0 6px' }} /><Skeleton width="55%" height={10} /></div>)
           : kpis.map((k) => (
               <div key={k.label} className="card kpi">
                 <span className="eyebrow">{k.label}</span>

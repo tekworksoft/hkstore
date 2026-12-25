@@ -430,4 +430,19 @@ describe('Multi-store platform (e2e)', () => {
     expect(counts.body).toMatchObject({ new: 1, open: 1 });
     await http.put('/platform/admin/settings/services').set(auth(superToken)).send({ value: { show: true, title: 'Help', text: '', packages: [{ id: 'setup', name: 'Setup', price: 5000, period: 'one time' }] } }).expect(200);
   });
+  it('lets only the owner delete their own store after typing its address', async () => {
+    const owner = await user('closer@example.com');
+    const helper = await user('closer.helper@example.com');
+    const created = { body: await app.get(PlatformService).createStore({ id: owner.id, email: 'closer@example.com', role: 'customer', platformRole: 'user' } as any, { name: 'Closing Soon', slug: 'closing-soon', planId: starterId }) };
+    await db.exec(`insert into store_members (store_id, user_id, role) values ($1, $2, 'owner')`, [created.body.id, helper.id]);
+    const scoped = (token: string) => http.post('/admin/store/delete').set(auth(token)).set('x-store-slug', 'closing-soon');
+    await scoped(helper.token).send({ confirm: 'closing-soon' }).expect(403);
+    await scoped(otherToken).send({ confirm: 'closing-soon' }).expect(403);
+    await scoped(owner.token).send({ confirm: 'closing' }).expect(400);
+    expect(await db.maybeOne(`select 1 from stores where id = $1`, [created.body.id])).toBeTruthy();
+    await scoped(owner.token).send({ confirm: 'Closing-Soon' }).expect(204);
+    expect(await db.maybeOne(`select 1 from stores where id = $1`, [created.body.id])).toBeNull();
+    const mine = await http.get('/platform/my-stores').set(auth(owner.token)).expect(200);
+    expect(mine.body.some((s: any) => s.slug === 'closing-soon')).toBe(false);
+  });
 });

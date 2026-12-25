@@ -16,6 +16,7 @@ const store = () => import('./StoreAdmin');
 const billing = () => import('./Billing');
 
 const Dashboard = named(dashboard, 'Dashboard');
+const AccountSettings = named(() => import('./AccountSettings'), 'AccountSettings');
 const Team = named(() => import('./Team'), 'Team');
 const SetupWizard = named(() => import('./SetupWizard'), 'SetupWizard');
 const Services = named(() => import('./Services'), 'Services');
@@ -75,6 +76,8 @@ export function AdminApp() {
         <Route path="emails" element={s(<EmailTemplates />)} />
         <Route path="audit" element={s(<AuditLog />)} />
         <Route path="notifications" element={s(<Notifications />)} />
+        <Route path="account" element={s(<AccountSettings />)} />
+        <Route path="account/:tab" element={s(<AccountSettings />)} />
         <Route path="*" element={<NotFound />} />
       </Route>
     </Routes>

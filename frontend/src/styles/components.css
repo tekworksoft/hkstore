@@ -698,3 +698,18 @@
   .m-carousel-dots button { width: 7px; height: 7px; padding: 0; border: 0; border-radius: 99px; background: color-mix(in srgb, currentColor 22%, transparent); cursor: pointer; transition: width 320ms cubic-bezier(.2, .9, .25, 1), background 320ms; }
   .m-carousel-dots button[aria-selected='true'] { width: 22px; background: var(--brand-gradient, var(--ember)); }
 }
+
+.avatar { display: inline-grid; place-items: center; flex: none; border-radius: 50%; object-fit: cover; background: var(--brand-gradient, var(--ember)); color: #fff; font-weight: 800; letter-spacing: -0.02em; }
+.dropdown-trigger { display: inline-flex; align-items: center; gap: 8px; border: 0; background: none; padding: 3px; border-radius: 99px; cursor: pointer; color: inherit; font: inherit; }
+.dropdown-trigger:hover { background: var(--paper-2); }
+.dropdown-trigger:focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; }
+.dropdown-head { padding: var(--space-2) var(--space-3) var(--space-3); display: flex; gap: var(--space-3); align-items: center; min-width: 0; }
+.dropdown-head > div { min-width: 0; }
+.dropdown-head > div strong, .dropdown-head > div span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dropdown-sep { height: 1px; background: var(--line); margin: var(--space-2) calc(-1 * var(--space-2)); }
+.dropdown-menu .danger { color: var(--danger, #dc2626); }
+.dropdown-menu [aria-current='true'] { font-weight: 700; }
+.seg { display: inline-flex; padding: 3px; border-radius: 10px; background: var(--paper-2); border: 1px solid var(--line); gap: 2px; }
+.seg button { border: 0; background: none; padding: 5px 10px; border-radius: 7px; font: inherit; font-size: var(--step--2); font-weight: 700; color: var(--ink-2); cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+.seg button[aria-pressed='true'] { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-1); }
+.dropdown-theme { display: flex; align-items: center; justify-content: space-between; padding: var(--space-1) var(--space-3); }

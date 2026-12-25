@@ -612,3 +612,53 @@
   .stat-grid .stat-value { font-size: var(--step-1); }
 }
 @media (max-width: 340px) { .stat-grid { grid-template-columns: minmax(0, 1fr); } }
+
+.acc-layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: var(--space-6); align-items: start; }
+.acc-nav { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 84px; }
+.acc-nav a { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: var(--radius-1); color: var(--ink-2); text-decoration: none; font-weight: 600; font-size: var(--step--1); }
+.acc-nav a:hover { background: var(--paper-2); }
+.acc-nav a.active { background: var(--paper-2); color: var(--ink); box-shadow: inset 3px 0 0 var(--ember); }
+.acc-who { display: flex; gap: 10px; align-items: center; padding: 4px 12px 14px; min-width: 0; }
+.acc-who > div { min-width: 0; }
+.acc-who > div strong, .acc-who > div span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acc-content { display: flex; flex-direction: column; gap: var(--space-5); animation: page-in .3s ease both; }
+.acc-card { padding: 0; overflow: hidden; }
+.acc-card-head { padding: var(--space-4) var(--space-5); border-bottom: 1px solid var(--line); }
+.acc-card-head p { margin: 4px 0 0; }
+.acc-card-body { padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-4); }
+.acc-card-foot { padding: var(--space-3) var(--space-5); border-top: 1px solid var(--line); background: var(--paper-2); display: flex; justify-content: flex-end; }
+.acc-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); padding-bottom: var(--space-4); border-bottom: 1px solid var(--line); }
+.acc-row:last-child { padding-bottom: 0; border-bottom: 0; }
+.acc-row p { margin: 2px 0 0; }
+.acc-row-value { flex: none; }
+.acc-profile { display: flex; gap: var(--space-5); align-items: center; }
+.acc-profile-fields { flex: 1; min-width: 0; }
+.acc-themes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+.acc-theme { display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 10px; border-radius: var(--radius-2); border: 1px solid var(--line); background: var(--surface); cursor: pointer; font: inherit; color: inherit; }
+.acc-theme[aria-checked='true'] { border-color: var(--ember); box-shadow: inset 0 0 0 1px var(--ember); }
+.acc-theme-art { height: 78px; border-radius: 8px; padding: 10px; display: grid; grid-template-columns: 26% 1fr; grid-template-rows: 12px 1fr; gap: 6px; background: #f4f5f8; border: 1px solid #e5e7eb; }
+.acc-theme-art i { border-radius: 4px; background: #fff; }
+.acc-theme-art i:first-child { grid-row: span 2; background: #e2e8f0; }
+.acc-theme-art[data-theme-art='dark'] { background: #0f1424; border-color: #1f2937; }
+.acc-theme-art[data-theme-art='dark'] i { background: #1e2537; }
+.acc-theme-art[data-theme-art='dark'] i:first-child { background: #273049; }
+.acc-theme-art[data-theme-art='system'] { background: linear-gradient(110deg, #f4f5f8 50%, #0f1424 50%); }
+.acc-theme-label { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: var(--step--1); }
+.acc-radio { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line-strong); flex: none; }
+.acc-theme[aria-checked='true'] .acc-radio { border: 5px solid var(--ember); }
+@media (max-width: 860px) {
+  .acc-layout { grid-template-columns: 1fr; gap: var(--space-4); }
+  .acc-nav { position: static; flex-direction: row; overflow-x: auto; gap: 4px; scrollbar-width: none; }
+  .acc-who { display: none; }
+  .acc-nav a { white-space: nowrap; }
+  .acc-nav a.active { box-shadow: inset 0 -2px 0 var(--ember); }
+}
+@media (max-width: 560px) {
+  .acc-themes { grid-template-columns: 1fr; }
+  .acc-row { flex-direction: column; align-items: flex-start; }
+  .acc-profile { flex-direction: column; align-items: flex-start; }
+}
+.danger-zone { margin-top: var(--space-6); border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
+.danger-zone h2 { color: var(--danger); margin: 0 0 var(--space-3); }
+.danger-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
+.danger-row p { margin: 4px 0 0; }

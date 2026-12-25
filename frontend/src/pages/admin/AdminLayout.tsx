@@ -13,6 +13,8 @@ import { useAuth } from '@/providers/AuthProvider';
 import { useTheme } from '@/providers/ThemeProvider';
 import '@/styles/admin.css';
 import { AnimatedOutlet } from '@/components/Motion';
+import { Avatar, Dropdown, MenuHeader, MenuSeparator } from '@/components/ui/Menu';
+import { useAvatarUrl } from './AccountSettings';
 
 interface NavItem {
   to: string;
@@ -67,7 +69,8 @@ const NAV: { label: string; items: NavItem[] }[] = [
 
 export function AdminLayout() {
   const { session, loading, isStaff, isAdmin, isSuperAdmin, profile, signOut } = useAuth();
-  const { resolved, toggle } = useTheme();
+  const { theme, setTheme } = useTheme();
+  const avatar = useAvatarUrl();
   const location = useLocation();
   const navigate = useNavigate();
   const slug = useActiveStore();
@@ -146,11 +149,36 @@ export function AdminLayout() {
             <span className="admin-topbar-title">{settings.store.name || store?.name}</span>
           </div>
           <div className="cluster" style={{ '--cluster-gap': '4px' } as React.CSSProperties}>
-            <button className="icon-btn" onClick={toggle} aria-label="Toggle theme"><Icon name={resolved === 'dark' ? 'sun' : 'moon'} /></button>
             <Link to="/admin/notifications" className="icon-btn" aria-label={`Notifications${notifications.data?.unread ? `, ${notifications.data.unread} unread` : ''}`}>
               <Icon name="bell" />
               {Boolean(notifications.data?.unread) && <span className="count-dot">{notifications.data!.unread > 99 ? '99+' : notifications.data!.unread}</span>}
             </Link>
+            <Dropdown label="Your account menu" width={260} trigger={<Avatar name={profile?.full_name || profile?.email} src={avatar} size={32} />}>
+              {(close) => (
+                <>
+                  <MenuHeader>
+                    <Avatar name={profile?.full_name || profile?.email} src={avatar} size={38} />
+                    <div><strong>{profile?.full_name || 'Your account'}</strong><span className="tiny muted">{profile?.email}</span></div>
+                  </MenuHeader>
+                  <MenuSeparator />
+                  <Link role="menuitem" to="/admin/account" onClick={close}><Icon name="user" size={16} />Your profile</Link>
+                  <Link role="menuitem" to="/admin/account/security" onClick={close}><Icon name="lock" size={16} />Password and sign-in</Link>
+                  <Link role="menuitem" to="/admin/settings" onClick={close}><Icon name="settings" size={16} />Store settings</Link>
+                  <Link role="menuitem" to="/stores" onClick={close}><Icon name="grid" size={16} />All my stores</Link>
+                  <MenuSeparator />
+                  <div className="dropdown-theme">
+                    <span className="small">Theme</span>
+                    <div className="seg" role="group" aria-label="Theme">
+                      <button type="button" aria-pressed={theme === 'light'} onClick={() => setTheme('light')} aria-label="Light"><Icon name="sun" size={14} /></button>
+                      <button type="button" aria-pressed={theme === 'dark'} onClick={() => setTheme('dark')} aria-label="Dark"><Icon name="moon" size={14} /></button>
+                      <button type="button" aria-pressed={theme === 'system'} onClick={() => setTheme('system')}>Auto</button>
+                    </div>
+                  </div>
+                  <MenuSeparator />
+                  <button role="menuitem" type="button" onClick={() => { close(); signOut(); }}><Icon name="logout" size={16} />Sign out</button>
+                </>
+              )}
+            </Dropdown>
           </div>
         </div>
         <main className="admin-content" id="main">

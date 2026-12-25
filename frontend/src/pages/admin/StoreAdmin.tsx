@@ -1,16 +1,17 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/Button';
 import { DataTable } from '@/components/ui/DataTable';
 import { TextArea, TextField } from '@/components/ui/Field';
-import { Alert, EmptyState, PageLoader } from '@/components/ui/Feedback';
+import { Alert, EmptyState, PageLoader, useToast } from '@/components/ui/Feedback';
 import { FieldDef, FormFields, FormValues } from '@/components/ui/FormFields';
 import { Icon } from '@/components/ui/Icon';
 import { Modal } from '@/components/ui/Overlay';
 import { api } from '@/lib/api';
 import { dateTime, humanize } from '@/lib/format';
 import { useAuth } from '@/providers/AuthProvider';
+import { activeStore, useActiveStore } from '@/lib/tenant';
 import { EmailDeliveryBanner, EmailLog, TemplateStudio } from '@/pages/shared/EmailCenter';
 import { AdminPageHead, SearchInput, useAdminList, useAdminMutation, useListParams } from './shared';
 
@@ -195,7 +196,58 @@ export function Settings() {
         const key = section.key === 'branding' ? 'store' : section.key;
         return <SettingsSection key={section.key} section={section} initial={data?.[key]?.value ?? {}} storeValue={data?.store?.value ?? {}} isPublic={data?.[key]?.isPublic ?? key !== 'checkout'} canEdit={isAdmin} />;
       })()}
+      <DangerZone />
     </>
+  );
+}
+
+function DangerZone() {
+  const { profile, refreshProfile } = useAuth();
+  const slug = useActiveStore();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const isOwner = profile?.stores.some((s) => s.slug === slug && s.is_owner);
+  if (!isOwner || !slug) return null;
+  const remove = async () => {
+    setBusy(true);
+    try {
+      await api('/admin/store/delete', { method: 'POST', body: { confirm: typed } });
+      activeStore.set(null);
+      refreshProfile();
+      toast('Store deleted');
+      navigate('/stores', { replace: true });
+    } catch (e) {
+      toast((e as Error).message, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="card danger-zone">
+      <h2 className="h4">Danger zone</h2>
+      <div className="danger-row">
+        <div>
+          <strong>Delete this store</strong>
+          <p className="small muted">Deletes the store with all its products, orders and customers. This cannot be undone.</p>
+        </div>
+        <Button variant="danger" onClick={() => { setTyped(''); setOpen(true); }}>Delete store</Button>
+      </div>
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        title="Delete this store?"
+        width={460}
+        footer={<><Button variant="outline" onClick={() => setOpen(false)}>Keep my store</Button><Button variant="danger" loading={busy} disabled={typed.trim().toLowerCase() !== slug.toLowerCase()} onClick={remove}>Delete forever</Button></>}
+      >
+        <div className="stack">
+          <Alert kind="danger">Everything in this store is deleted for good: products, orders, customers and settings.</Alert>
+          <TextField label={<>Type <strong className="mono">{slug}</strong> to confirm</>} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" data-autofocus />
+        </div>
+      </Modal>
+    </section>
   );
 }
 

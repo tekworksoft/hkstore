@@ -128,6 +128,10 @@ export class PlatformController {
   }
 }
 
+class DeleteOwnStoreDto {
+  @ApiProperty() @IsString() @Length(1, 80) confirm!: string;
+}
+
 @ApiTags('admin:billing')
 @ApiBearerAuth()
 @AdminOnly()
@@ -167,6 +171,13 @@ export class StoreBillingController {
   @Delete('domain')
   removeDomain(@CurrentStore() store: StoreContext, @CurrentUser() user: AuthUser) {
     return this.platform.removeDomain(store, user);
+  }
+
+  @Post('store/delete')
+  @HttpCode(204)
+  @Throttle({ default: { limit: 5, ttl: 600_000 } })
+  async deleteOwnStore(@CurrentStore() store: StoreContext, @CurrentUser() user: AuthUser, @Body() dto: DeleteOwnStoreDto) {
+    await this.platform.deleteOwnStore(store, user, dto.confirm);
   }
 }
 

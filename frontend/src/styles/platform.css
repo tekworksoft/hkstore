@@ -174,3 +174,65 @@
 .pf-saving { margin: -6px 0 0 !important; font-size: var(--step--1); font-weight: 700; color: #16a34a; }
 .pf-services .pf-section-head p { max-width: 60ch; margin-left: auto; margin-right: auto; }
 .pf-services-note { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 18px; }
+
+.so-overlay { backdrop-filter: blur(6px); }
+.so-modal { --modal-w: 460px; text-align: center; overflow: hidden; }
+.so-body { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); padding: var(--space-6) var(--space-5) var(--space-5); position: relative; animation: rise .4s ease both; }
+.so-eyebrow { font-size: var(--step--2); font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--ember); }
+.so-ring { position: relative; width: 132px; height: 132px; margin: var(--space-2) 0; }
+.so-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.so-ring circle { fill: none; stroke-width: 9; }
+.so-track { stroke: var(--line); }
+.so-fill { stroke: var(--ember); stroke-linecap: round; stroke-dasharray: 327; transition: stroke-dashoffset 1s linear; }
+.so-num { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--font-display); font-size: 3.4rem; font-weight: 800; letter-spacing: -.04em; animation: so-pop .5s cubic-bezier(.3,1.6,.5,1) both; }
+@keyframes so-pop { from { opacity: 0; transform: scale(.4); } }
+.so-steps { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: grid; gap: 8px; width: 100%; max-width: 300px; text-align: left; }
+.so-steps li { display: flex; align-items: center; gap: 10px; font-size: var(--step--1); font-weight: 600; color: var(--ink-3, var(--muted)); transition: color .3s, opacity .3s; }
+.so-steps li[data-state='next'] { opacity: .5; }
+.so-steps li[data-state='now'] { color: var(--ink); }
+.so-steps li[data-state='done'] { color: var(--ink-2); }
+.so-dot { width: 20px; height: 20px; flex: none; border-radius: 50%; display: grid; place-items: center; border: 2px solid var(--line); color: #fff; transition: background .3s, border-color .3s; }
+.so-steps li[data-state='now'] .so-dot { border-color: var(--ember); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ember) 18%, transparent); animation: pulse-count 1s ease infinite; }
+.so-steps li[data-state='done'] .so-dot { background: var(--ember); border-color: var(--ember); }
+.so-badge { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--brand-gradient, var(--ember)); box-shadow: 0 14px 30px -10px var(--ember); animation: so-pop .6s cubic-bezier(.3,1.6,.5,1) both; }
+.so-address { display: inline-flex; gap: 8px; align-items: center; padding: 8px 14px; border-radius: 99px; background: var(--paper); border: 1px solid var(--line); font-weight: 700; font-size: var(--step--1); word-break: break-all; }
+.so-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: var(--space-3); }
+.so-confetti { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+.so-body > :not(.so-confetti) { position: relative; z-index: 1; }
+.so-confetti i { position: absolute; top: -14px; left: var(--x); width: 8px; height: 12px; border-radius: 2px; background: hsl(var(--h) 85% 60%); opacity: 0; animation: so-fall var(--t) cubic-bezier(.3,.6,.6,1) var(--d) both; }
+@keyframes so-fall { 0% { transform: translate(0, 0) rotate(0); opacity: 1; } 100% { transform: translate(var(--dx), 460px) rotate(var(--r)); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .so-body, .so-num, .so-badge, .so-steps li .so-dot { animation: none !important; }
+  .so-confetti { display: none; }
+  .so-fill { transition: none; }
+}
+
+.pf-kits { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; max-width: 980px; margin: 0 auto; }
+.pf-kit { display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 99px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-1); font-weight: 700; font-size: var(--step--1); color: var(--ink); text-decoration: none; transition: transform .2s, border-color .2s, box-shadow .2s; }
+.pf-kit span { font-size: 1.2em; }
+.pf-kit:hover { transform: translateY(-2px); border-color: var(--ember); box-shadow: var(--shadow-2); }
+.is-revealed .pf-kit { animation: rise .45s ease both; animation-delay: calc(var(--i) * 35ms); }
+.pf-compare { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); max-width: 980px; margin: 0 auto; }
+.pf-compare-col { border-radius: var(--radius-3); padding: clamp(1.25rem, 3vw, 2rem); border: 1px solid var(--line); background: var(--surface); }
+.pf-compare-col[data-side='after'] { border-color: color-mix(in srgb, var(--ember) 45%, transparent); background: linear-gradient(160deg, color-mix(in srgb, var(--ember) 8%, var(--surface)), var(--surface)); box-shadow: var(--shadow-2); }
+.pf-compare-col ul { list-style: none; margin: var(--space-4) 0 0; padding: 0; display: grid; gap: 12px; }
+.pf-compare-col li { display: flex; gap: 10px; align-items: flex-start; font-size: var(--step--1); }
+.pf-compare-col[data-side='before'] li { color: var(--muted); }
+.pf-compare-col[data-side='after'] li svg { color: var(--ember); flex: none; margin-top: 2px; }
+.pf-x { color: var(--danger); font-weight: 800; flex: none; }
+.pf-trust { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-5); }
+.pf-trust-item { display: grid; gap: 8px; align-content: start; }
+.pf-trust-item h3, .pf-trust-item p { margin: 0; }
+@media (max-width: 760px) {
+  .pf-compare, .pf-trust { grid-template-columns: 1fr; }
+}
+.pf-compare-table { width: 100%; border-collapse: collapse; font-size: var(--step--1); }
+.pf-compare-table th, .pf-compare-table td { padding: 12px 14px; border-bottom: 1px solid var(--line); text-align: center; }
+.pf-compare-table th:first-child, .pf-compare-table td:first-child { text-align: left; }
+.pf-compare-table thead th { font-family: var(--font-display); font-size: var(--step-0); }
+.pf-compare-table td svg { color: var(--ember); display: inline-block; vertical-align: middle; }
+.pf-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius-3); background: var(--surface); }
+.pf-faq { max-width: 760px; margin: 0 auto; display: grid; gap: 10px; }
+.pf-faq details { border: 1px solid var(--line); border-radius: var(--radius-2); background: var(--surface); padding: 14px 18px; }
+.pf-faq summary { font-weight: 700; cursor: pointer; }
+.pf-faq p { margin: 10px 0 0; color: var(--ink-2); }

@@ -234,7 +234,7 @@ export interface Profile {
   group_name: string | null;
   group_discount: number | null;
   created_at: string;
-  stores: { id: string; slug: string; name: string; status: StoreStatus; role: 'owner' | 'staff' }[];
+  stores: { id: string; slug: string; name: string; status: StoreStatus; role: 'owner' | 'staff'; is_owner?: boolean }[];
 }
 
 export type StoreStatus = 'pending_payment' | 'pending_review' | 'active' | 'suspended' | 'cancelled';
