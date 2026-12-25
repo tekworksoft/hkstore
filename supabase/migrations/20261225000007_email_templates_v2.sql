@@ -81,7 +81,7 @@ insert into store.email_templates (key, name, subject, html) values
 <div class="btn-wrap"><a class="btn" href="{{adminUrl}}">Restock now</a></div>$h$),
 
 ('platform_store_created', 'Platform: store created (to owner)', 'Your store {{storeName}} is created', $h$<span class="pill">{{statusLabel}}</span>
-<h1>Mubarak! {{storeName}} is created.</h1>
+<h1>Congratulations! {{storeName}} is created.</h1>
 <p class="lead">{{nextStep}}</p>
 <div class="panel"><p class="label">Your store address</p><p><a href="{{storefrontUrl}}"><strong>{{storefrontUrl}}</strong></a></p><p class="label" style="margin-top:12px !important">Plan</p><p>{{planName}}</p></div>
 <h2>Your next steps</h2>

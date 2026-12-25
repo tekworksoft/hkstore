@@ -7,7 +7,7 @@ import { Icon } from '@/components/ui/Icon';
 import { api, RequestOptions } from '@/lib/api';
 import { Page } from '@/lib/types';
 
-export function AdminPageHead({ title, description, actions, back }: { title: string; description?: ReactNode; actions?: ReactNode; back?: ReactNode }) {
+export function AdminPageHead({ title, description, actions, back }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; back?: ReactNode }) {
   return (
     <header className="admin-page-head">
       <div className="stack" style={{ '--stack-gap': '6px' } as React.CSSProperties}>

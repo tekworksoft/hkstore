@@ -10,12 +10,10 @@ import { Page } from '@/lib/types';
 import { GettingStarted } from './GettingStarted';
 import { AdminPageHead } from './shared';
 import { useAuth } from '@/providers/AuthProvider';
+import { Greeting } from '@/components/ui/Greeting';
 import { useStore } from '@/providers/StoreProvider';
 
-function greeting() {
-  const h = new Date().getHours();
-  return h < 5 ? 'Working late' : h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-}
+
 
 const RANGES = [7, 30, 90, 365];
 
@@ -104,7 +102,7 @@ export function Dashboard() {
 
   return (
     <>
-      <AdminPageHead title={`${greeting()}${first ? `, ${first}` : ''}`} description={`Here is how ${storeName || 'your store'} is doing.`} actions={<RangePicker days={days} onChange={setDays} />} />
+      <AdminPageHead title={<Greeting name={first} />} description={`Here is how ${storeName || 'your store'} is doing.`} actions={<RangePicker days={days} onChange={setDays} />} />
       <GettingStarted />
       <div className="kpis">
         {summary.isPending
