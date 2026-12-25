@@ -42,6 +42,7 @@ export default function Checkout() {
   const [address, setAddress] = useState<Address>(emptyAddress(settings.store.country));
   const [shippingMethodId, setShippingMethodId] = useState<string>('');
   const [paymentProvider, setPaymentProvider] = useState('');
+  const [paymentMethod, setPaymentMethod] = useState('');
   const [notes, setNotes] = useState('');
   const [saveAddress, setSaveAddress] = useState(true);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -63,7 +64,8 @@ export default function Checkout() {
   }, [saved.data]);
   useEffect(() => {
     if (options.data && !paymentProvider) setPaymentProvider(options.data.paymentProviders[0]?.id ?? '');
-  }, [options.data, paymentProvider]);
+    if (options.data?.paymentMethods?.length && !paymentMethod) setPaymentMethod(options.data.paymentMethods[0]!.id);
+  }, [options.data, paymentProvider, paymentMethod]);
 
   const quoteKey = useMemo(() => ({ country: address.country, region: address.region, shippingMethodId, items: cart?.itemCount, sub: cart?.subtotal, code: cart?.discount?.code }), [address.country, address.region, shippingMethodId, cart?.itemCount, cart?.subtotal, cart?.discount?.code]);
   const quote = useQuery({
@@ -87,6 +89,7 @@ export default function Checkout() {
           shippingAddress: { ...address, line2: address.line2 || undefined, region: address.region || undefined, postalCode: address.postalCode || undefined, phone: address.phone || undefined },
           shippingMethodId,
           paymentProvider,
+          paymentMethod: paymentProvider === 'manual' && paymentMethod ? paymentMethod : undefined,
           notes: notes || undefined,
           saveAddress: Boolean(session) && saveAddress,
           expectedTotal: quote.data?.total,
@@ -184,11 +187,20 @@ export default function Checkout() {
           <section className="checkout-section">
             <h2><span className="section-index">04</span>Payment</h2>
             <div className="stack" style={{ '--stack-gap': '10px' } as React.CSSProperties} role="radiogroup" aria-label="Payment method">
-              {options.data?.paymentProviders.map((p) => (
+              {options.data?.paymentProviders.flatMap((p) => p.id === 'manual' && options.data?.paymentMethods?.length ? options.data.paymentMethods.map((m) => (
+                <label key={`manual-${m.id}`} className="option-card">
+                  <Radio
+                    name="payment"
+                    label={<><strong>{m.label}</strong><br /><span className="muted small">{m.transfer ? `After you order, we show the ${m.id === 'bank' ? 'bank' : m.label} account details. Send the money there, then upload the receipt.` : 'Pay in cash when your order arrives.'}</span></>}
+                    checked={paymentProvider === 'manual' && paymentMethod === m.id}
+                    onChange={() => { setPaymentProvider('manual'); setPaymentMethod(m.id); }}
+                  />
+                </label>
+              )) : [(
                 <label key={p.id} className="option-card">
                   <Radio name="payment" label={<><strong>{p.label}</strong><br /><span className="muted small">{p.redirects ? 'You will be redirected to our payment partner to pay securely.' : 'No payment is taken online. We will confirm your order and payment details by email.'}</span></>} checked={paymentProvider === p.id} onChange={() => setPaymentProvider(p.id)} />
                 </label>
-              ))}
+              )])}
             </div>
             <TextArea label="Order notes (optional)" rows={3} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} />
           </section>
@@ -197,7 +209,7 @@ export default function Checkout() {
             {provider?.redirects ? 'Continue to payment' : 'Place order'} · {money(summary.total)}
           </Button>
           <p className="tiny muted" style={{ textAlign: 'center' }}>
-            By placing your order you agree to our <Link to="/policies/terms">terms</Link> and <Link to="/policies/privacy">privacy policy</Link>. Card details are entered on our payment partner’s secure page and never stored by {settings.store.name}.
+            By placing your order you agree to our <Link to="/policies/terms">terms</Link> and <Link to="/policies/privacy">privacy policy</Link>. {options.data?.paymentProviders.some((p) => p.redirects) && <>Card details are entered on our payment partner’s secure page and never stored by {settings.store.name}.</>}
           </p>
         </div>
 

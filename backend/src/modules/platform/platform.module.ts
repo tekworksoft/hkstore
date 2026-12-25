@@ -38,6 +38,15 @@ class DomainDto {
 
 class StoreQuery extends PageQueryDto {
   @ApiPropertyOptional() @IsOptional() @IsIn(['pending_payment', 'pending_review', 'active', 'suspended', 'cancelled']) status?: string;
+  @ApiPropertyOptional({ enum: ['receipt', 'expiring'] }) @IsOptional() @IsIn(['receipt', 'expiring']) attention?: string;
+}
+
+class StoreNoteDto {
+  @ApiProperty() @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value)) @IsString() @Length(1, 2000) body: string;
+}
+
+class AuditQuery extends PageQueryDto {
+  @ApiPropertyOptional() @IsOptional() @IsUUID() storeId?: string;
 }
 
 class PaymentQuery extends PageQueryDto {
@@ -128,6 +137,10 @@ export class PlatformController {
   }
 }
 
+class DeleteOwnStoreDto {
+  @ApiProperty() @IsString() @Length(1, 80) confirm!: string;
+}
+
 @ApiTags('admin:billing')
 @ApiBearerAuth()
 @AdminOnly()
@@ -168,6 +181,13 @@ export class StoreBillingController {
   removeDomain(@CurrentStore() store: StoreContext, @CurrentUser() user: AuthUser) {
     return this.platform.removeDomain(store, user);
   }
+
+  @Post('store/delete')
+  @HttpCode(204)
+  @Throttle({ default: { limit: 5, ttl: 600_000 } })
+  async deleteOwnStore(@CurrentStore() store: StoreContext, @CurrentUser() user: AuthUser, @Body() dto: DeleteOwnStoreDto) {
+    await this.platform.deleteOwnStore(store, user, dto.confirm);
+  }
 }
 
 @ApiTags('platform:admin')
@@ -205,6 +225,27 @@ export class SuperAdminController {
     return this.platform.storeDetail(id);
   }
 
+  @Get('stores/:id/notes')
+  notes(@Param('id', ParseUUIDPipe) id: string) {
+    return this.platform.storeNotes(id);
+  }
+
+  @Post('stores/:id/notes')
+  addNote(@Param('id', ParseUUIDPipe) id: string, @Body() dto: StoreNoteDto, @CurrentUser() user: AuthUser) {
+    return this.platform.addStoreNote(id, dto.body, user);
+  }
+
+  @Delete('stores/:id/notes/:noteId')
+  @HttpCode(204)
+  async deleteNote(@Param('id', ParseUUIDPipe) id: string, @Param('noteId', ParseUUIDPipe) noteId: string, @CurrentUser() user: AuthUser) {
+    await this.platform.deleteStoreNote(id, noteId, user);
+  }
+
+  @Get('audit')
+  auditLog(@Query() query: AuditQuery) {
+    return this.platform.platformAudit(query);
+  }
+
   @Patch('stores/:id')
   updateStore(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateStoreDto, @CurrentUser() user: AuthUser) {
     return this.platform.updateStore(id, dto, user);
@@ -234,6 +275,12 @@ export class SuperAdminController {
   @Get('users')
   users(@Query() query: PageQueryDto) {
     return this.platform.users(query);
+  }
+
+  @Post('users/:id/two-step/reset')
+  @HttpCode(200)
+  resetTwoStep(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    return this.platform.resetTwoStep(id, user);
   }
 
   @Patch('users/:id')

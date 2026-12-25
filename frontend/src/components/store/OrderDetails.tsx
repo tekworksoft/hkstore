@@ -4,6 +4,7 @@ import { OrderView } from '@/lib/types';
 import { ProductImage } from '../ui/Display';
 import { StatusBadge } from '../ui/Feedback';
 import { AddressBlock } from './AddressFields';
+import { PaymentPanel } from './PaymentPanel';
 
 const STEPS = ['placed', 'confirmed', 'shipped', 'delivered'];
 
@@ -42,6 +43,7 @@ export function OrderDetails({ order }: { order: OrderView }) {
           </div>
         </div>
         <OrderProgress order={order} />
+        {order.receipt_status === 'submitted' && order.payment_status !== 'paid' && <span className="badge badge-info">Receipt received · being checked</span>}
         {order.tracking_number && (
           <div className="alert">
             <div>
@@ -51,6 +53,8 @@ export function OrderDetails({ order }: { order: OrderView }) {
           </div>
         )}
       </div>
+
+      <PaymentPanel order={order} />
 
       <div className="grid-auto" style={{ '--min': '280px' } as React.CSSProperties}>
         <div className="card">

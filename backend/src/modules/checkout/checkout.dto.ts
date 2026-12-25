@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { IsBoolean, IsEmail, IsOptional, IsString, IsUUID, Length, Matches, MaxLength, ValidateNested } from 'class-validator';
+import { IsBoolean, IsEmail, IsIn, IsOptional, IsString, IsUUID, Length, Matches, MaxLength, ValidateNested } from 'class-validator';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 const upper = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim().toUpperCase() : value);
@@ -28,6 +28,7 @@ export class PlaceOrderDto {
   @ApiPropertyOptional({ type: AddressDto }) @IsOptional() @ValidateNested() @Type(() => AddressDto) billingAddress?: AddressDto;
   @ApiProperty() @IsUUID() shippingMethodId: string;
   @ApiProperty({ example: 'manual' }) @IsString() @MaxLength(40) paymentProvider: string;
+  @ApiPropertyOptional({ example: 'cod', description: 'cod, bank, easypaisa or jazzcash when paymentProvider is manual' }) @IsOptional() @IsIn(['cod', 'bank', 'easypaisa', 'jazzcash']) paymentMethod?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(1000) notes?: string;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() saveAddress?: boolean;
   @ApiPropertyOptional({ description: 'Total shown to the customer; the order is rejected if the server total differs' })

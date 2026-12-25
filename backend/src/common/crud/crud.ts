@@ -1,5 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Injectable, Param, ParseUUIDPipe, Patch, Post, Query, Req, Type, ValidationPipe } from '@nestjs/common';
-import { ApiBearerAuth, ApiBody, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
+import { Type as TypeOf } from 'class-transformer';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsInt, IsOptional, IsUUID, Max, Min, ValidateIf, ValidateNested } from 'class-validator';
 import { Request } from 'express';
 import { AuditService } from '../audit/audit.service';
 import { AuthUser, CurrentUser, Role, Roles, SuperAdminOnly } from '../auth/auth.decorators';
@@ -25,6 +27,17 @@ export interface CrudConfig {
   roles?: Exclude<Role, 'customer'>[];
   slugFrom?: string;
   platform?: boolean;
+  reorder?: 'flat' | 'tree';
+}
+
+export class ReorderItemDto {
+  @ApiProperty() @IsUUID() id: string;
+  @ApiProperty() @IsInt() @Min(0) @Max(100_000) sortOrder: number;
+  @ApiPropertyOptional({ nullable: true }) @IsOptional() @ValidateIf((_, v) => v !== null) @IsUUID() parentId?: string | null;
+}
+
+export class ReorderDto {
+  @ApiProperty({ type: [ReorderItemDto] }) @IsArray() @ArrayMinSize(1) @ArrayMaxSize(1000) @ValidateNested({ each: true }) @TypeOf(() => ReorderItemDto) items: ReorderItemDto[];
 }
 
 const scopeOf = (config: CrudConfig, store?: StoreContext) => {
@@ -93,6 +106,42 @@ export class CrudService {
     await this.audit.log({ storeId, actorId: actor.id, action: 'delete', entity: config.entity, entityId: id, ip });
   }
 
+  async reorder(config: CrudConfig, storeId: string | null, items: ReorderItemDto[], actor: AuthUser, ip: string | null) {
+    if (!config.reorder) throw new BadRequestException('This list cannot be reordered.');
+    const ids = items.map((i) => i.id);
+    if (new Set(ids).size !== ids.length) throw new BadRequestException('Each item can appear only once.');
+    const table = ident(config.table);
+    const scope = storeId ? ' and store_id = $2' : '';
+    await this.db.transaction(async (tx) => {
+      const rows = await tx.many<{ id: string }>(`select id from ${table} where id = any($1::uuid[])${scope} for update`, storeId ? [ids, storeId] : [ids]);
+      if (rows.length !== ids.length) throw new BadRequestException('Some items were not found. Reload the page and try again.');
+      if (config.reorder === 'tree') {
+        const all = await tx.many<{ id: string; parent_id: string | null }>(`select id, parent_id from ${table}${storeId ? ' where store_id = $1' : ''}`, storeId ? [storeId] : []);
+        const parents = new Map(all.map((r) => [r.id, r.parent_id]));
+        for (const item of items) if (item.parentId !== undefined) parents.set(item.id, item.parentId);
+        for (const item of items) {
+          if (item.parentId && !parents.has(item.parentId)) throw new BadRequestException('A parent was not found.');
+          const seen = new Set<string>();
+          let cursor: string | null | undefined = item.id;
+          while (cursor) {
+            if (seen.has(cursor)) throw new BadRequestException('A category cannot be placed inside itself.');
+            seen.add(cursor);
+            cursor = parents.get(cursor) ?? null;
+          }
+        }
+      }
+      for (const item of items) {
+        if (config.reorder === 'tree' && item.parentId !== undefined) {
+          await tx.exec(`update ${table} set sort_order = $2, parent_id = $3 where id = $1`, [item.id, item.sortOrder, item.parentId]);
+        } else {
+          await tx.exec(`update ${table} set sort_order = $2 where id = $1`, [item.id, item.sortOrder]);
+        }
+      }
+    });
+    await this.audit.log({ storeId, actorId: actor.id, action: 'reorder', entity: config.entity, data: { count: items.length }, ip });
+    return { updated: items.length };
+  }
+
   private prepare(config: CrudConfig, dto: object, creating: boolean) {
     const data = pickColumns(dto, config.columns);
     if (config.slugFrom && config.columns.includes('slug')) {
@@ -116,6 +165,13 @@ export function createCrudController(config: CrudConfig): Type<unknown> {
     @Get()
     list(@Query() query: PageQueryDto, @Req() req: Request, @OptionalStore() store?: StoreContext) {
       return this.crud.list(config, scopeOf(config, store), query, req.query as Record<string, unknown>);
+    }
+
+    @Post('reorder')
+    @HttpCode(200)
+    @ApiBody({ type: ReorderDto })
+    reorder(@Body(bodyPipe(ReorderDto)) dto: ReorderDto, @CurrentUser() user: AuthUser, @Req() req: Request, @OptionalStore() store?: StoreContext) {
+      return this.crud.reorder(config, scopeOf(config, store), dto.items, user, clientIp(req));
     }
 
     @Get(':id')

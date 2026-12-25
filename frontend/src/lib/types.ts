@@ -97,8 +97,8 @@ export interface NavLink {
 }
 
 export interface StoreSettings {
-  store: { name: string; tagline: string; email: string; supportEmail: string; phone?: string; address?: string; currency: string; locale: string; country: string; social?: Record<string, string>; logoUrl?: string; faviconUrl?: string; primaryColor?: string };
-  homepage: { heroEyebrow: string; heroTitle: string; heroSubtitle: string; heroCtaLabel: string; heroCtaLink: string; sections: string[]; values: { title: string; body: string }[] };
+  store: { name: string; tagline: string; email: string; supportEmail: string; phone?: string; address?: string; currency: string; locale: string; country: string; social?: Record<string, string>; logoUrl?: string; faviconUrl?: string; primaryColor?: string; headingFont?: string };
+  homepage: { heroEyebrow: string; heroTitle: string; heroSubtitle: string; heroCtaLabel: string; heroCtaLink: string; sections: string[]; layout?: { key: string; hidden?: boolean }[]; values: { title: string; body: string }[] };
   navigation: { main: NavLink[]; footer: { title: string; links: NavLink[] }[] };
   seo: { title: string; titleTemplate: string; description: string; ogImage: string };
   content: { about: string; faq: { q: string; a: string }[] };
@@ -220,6 +220,23 @@ export interface OrderView {
   placed_at: string;
   items: OrderItem[];
   events: { type: string; message: string; created_at: string }[];
+  payment_method?: string | null;
+  paymentMethodLabel?: string | null;
+  paymentAccounts?: PaymentAccount[];
+  receipt_status?: 'none' | 'submitted' | 'approved' | 'rejected';
+  receipt_reference?: string | null;
+  receipt_note?: string | null;
+  receipt_uploaded_at?: string | null;
+}
+
+export interface PaymentAccount {
+  id: string;
+  type: 'bank' | 'easypaisa' | 'jazzcash';
+  title?: string;
+  accountName?: string;
+  accountNumber?: string;
+  iban?: string;
+  bank?: string;
 }
 
 export interface Profile {
@@ -234,7 +251,7 @@ export interface Profile {
   group_name: string | null;
   group_discount: number | null;
   created_at: string;
-  stores: { id: string; slug: string; name: string; status: StoreStatus; role: 'owner' | 'staff' }[];
+  stores: { id: string; slug: string; name: string; status: StoreStatus; role: 'owner' | 'staff'; is_owner?: boolean }[];
 }
 
 export type StoreStatus = 'pending_payment' | 'pending_review' | 'active' | 'suspended' | 'cancelled';

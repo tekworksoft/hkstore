@@ -2,6 +2,7 @@ import { Carousel } from '../../components/ui/Carousel';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { Link, Navigate, NavLink, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { resolveLanding } from '@/lib/homeLayout';
 import { Seo } from '@/components/Seo';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { Logo } from '@/components/ui/Display';
@@ -10,7 +11,9 @@ import { Alert, EmptyState, PageLoader, StatusBadge } from '@/components/ui/Feed
 import { Icon, IconName } from '@/components/ui/Icon';
 import { api } from '@/lib/api';
 import { date, isYearly, money, period, planBaseName, yearlySaving } from '@/lib/format';
-import { storeAddressLabel } from '@/lib/tenant';
+import { storeAddressLabel, storefrontUrl } from '@/lib/tenant';
+import { StoreOpening } from './StoreOpening';
+import { CompareSection, StarterKitsSection, TrustSection } from './LandingExtras';
 import { usePlatformBrand, usePlatformInfo } from '@/providers/PlatformBrand';
 import { OwnedStore, Plan } from '@/lib/types';
 import { useAuth } from '@/providers/AuthProvider';
@@ -91,7 +94,7 @@ export function PlatformLayout() {
           <Link to="/" className="pf-brand" aria-label={`${brand.name} home`}><Logo platform name={brand.name} src={brand.logoUrl} /></Link>
           <nav className="pf-nav" data-open={open} aria-label="Main">
             <NavLink to="/" end>Home</NavLink>
-            <SectionLink id="pricing">Pricing</SectionLink>
+            <NavLink to="/pricing">Pricing</NavLink>
             <SectionLink id="how">How it works</SectionLink>
             <SectionLink id="services">We run it for you</SectionLink>
             {session && <NavLink to="/stores">My stores</NavLink>}
@@ -168,7 +171,7 @@ function PlatformFooter() {
             <ul>
               <li><SectionLink id="features">Features</SectionLink></li>
               <li><SectionLink id="how">How it works</SectionLink></li>
-              <li><SectionLink id="pricing">Pricing</SectionLink></li>
+              <li><Link to="/pricing">Pricing</Link></li>
               <li><SectionLink id="services">Done-for-you service</SectionLink></li>
               <li><Link to="/start">Create a store</Link></li>
             </ul>
@@ -304,8 +307,10 @@ export function Landing() {
         </div>
       </section>
 
-      {brand.showFeatures && brand.features.length > 0 && (
-        <section className="container-wide section" id="features">
+      {resolveLanding(brand as unknown as Record<string, unknown>).filter((i) => !i.hidden).map((i) => {
+        switch (i.key) {
+          case 'features': return brand.features.length > 0 && (
+            <section key="features" className="container-wide section" id="features">
           <div className="pf-section-head"><span className="eyebrow">{brand.featuresEyebrow}</span><h2 className="h2">{brand.featuresTitle}</h2></div>
           <Carousel className="pf-features" label="Features">
             {brand.features.map((f, i) => (
@@ -317,10 +322,11 @@ export function Landing() {
             ))}
           </Carousel>
         </section>
-      )}
-
-      {brand.showSteps && brand.steps.length > 0 && (
-        <section className="pf-band" id="how">
+          );
+          case 'kits': return <StarterKitsSection key="kits" />;
+          case 'compare': return <CompareSection key="compare" />;
+          case 'steps': return brand.steps.length > 0 && (
+            <section key="steps" className="pf-band" id="how">
           <div className="container-wide">
             <div className="pf-section-head"><span className="eyebrow">{brand.stepsEyebrow}</span><h2 className="h2">{brand.stepsTitle}</h2></div>
             <Carousel as="ol" className="pf-steps" label="How it works">
@@ -328,23 +334,21 @@ export function Landing() {
             </Carousel>
           </div>
         </section>
-      )}
-
-      {brand.showPricing && (
-        <section className="container-wide section" id="pricing">
+          );
+          case 'pricing': return (
+            <section key="pricing" className="container-wide section" id="pricing">
           <div className="pf-section-head">
             <span className="eyebrow">{brand.pricingEyebrow}</span>
             <h2 className="h2">{brand.pricingTitle}</h2>
             {brand.pricingText && <p className="muted">{brand.pricingText}</p>}
           </div>
-          {info.isPending ? <PageLoader /> : <PlanCards plans={info.data?.plans ?? []} action={(p) => <ButtonLink to={`/start?plan=${p.id}`} block variant={p.sort === 1 ? 'accent' : 'primary'}>{session ? 'Create store' : 'Get started'}</ButtonLink>} />}
+          {info.isPending ? <PageLoader /> : info.isError ? <PlansError retry={() => info.refetch()} /> : <PlanCards plans={info.data?.plans ?? []} action={(p) => <ButtonLink to={`/start?plan=${p.id}`} block variant={p.sort === 1 ? 'accent' : 'primary'}>{session ? 'Create store' : 'Get started'}</ButtonLink>} />}
         </section>
-      )}
-
-      <ServicesSection />
-
-      {brand.showCta && (
-        <section className="container-wide section">
+          );
+          case 'services': return <ServicesSection key="services" />;
+          case 'trust': return <TrustSection key="trust" />;
+          case 'cta': return (
+            <section key="cta" className="container-wide section">
           <div className="pf-cta">
             <div>
               <h2 className="h2">{brand.ctaTitle}</h2>
@@ -353,7 +357,72 @@ export function Landing() {
             <ButtonLink to="/start" size="lg" variant="primary" iconRight="arrowRight">{brand.ctaButton}</ButtonLink>
           </div>
         </section>
+          );
+          default: return null;
+        }
+      })}
+    </>
+  );
+}
+
+const FAQ = [
+  ['How do my customers pay?', 'Cash on delivery, or by sending money to your own bank account, Easypaisa or JazzCash. They upload the receipt and you approve it.'],
+  ['How do I pay for my plan?', 'By bank transfer, Easypaisa or JazzCash. Upload the receipt and we open or renew your store once we check it.'],
+  ['Can I change plans later?', 'Yes. Pick a new plan from Plan and billing in your dashboard. The new plan starts when the payment is checked.'],
+  ['What happens if I do not renew?', 'Your store closes to shoppers, but your products and orders stay saved. Renew and it opens again.'],
+];
+
+function PlansError({ retry }: { retry: () => void }) {
+  return (
+    <Alert kind="warning">
+      <span className="cluster" style={{ justifyContent: 'space-between', width: '100%' }}>
+        <span>We could not load the plans. Check your internet connection and try again.</span>
+        <Button size="sm" variant="outline" icon="refresh" onClick={retry}>Try again</Button>
+      </span>
+    </Alert>
+  );
+}
+
+export function PricingPage() {
+  const info = usePlatformInfo();
+  const { session } = useAuth();
+  const plans = info.data?.plans ?? [];
+  const table = plans.filter((p) => !isYearly(p));
+  const yes = <Icon name="check" size={18} />;
+  const rows: [string, (p: Plan) => React.ReactNode][] = [
+    ['Price', (p) => (Number(p.price) === 0 ? 'Free' : `${money(p.price, p.currency)} / ${period(p.duration_days)}`)],
+    ['Products', (p) => (p.max_products == null ? 'Unlimited' : p.max_products.toLocaleString())],
+    ['Team members', (p) => (p.max_staff == null ? 'Unlimited' : p.max_staff === 0 ? 'Just you' : `You + ${p.max_staff}`)],
+    ['Your own domain', (p) => (p.custom_domain ? yes : '—')],
+    ['Cash on delivery, bank, Easypaisa and JazzCash', () => yes],
+    ['Order emails to you and your customers', () => yes],
+  ];
+  return (
+    <>
+      <Seo title="Pricing" description="Simple prices for your online store. Start free, no card needed." />
+      <section className="container-wide section">
+        <div className="pf-section-head">
+          <span className="eyebrow">Pricing</span>
+          <h1 className="h1">Simple prices. Start free.</h1>
+          <p className="muted">No card needed to start. Pay by bank transfer, Easypaisa or JazzCash when you are ready.</p>
+        </div>
+        {info.isPending ? <PageLoader /> : info.isError ? <PlansError retry={() => info.refetch()} /> : <PlanCards plans={plans} action={(p) => <ButtonLink to={`/start?plan=${p.id}`} block variant={p.sort === 1 ? 'accent' : 'primary'}>{session ? 'Create store' : 'Get started'}</ButtonLink>} />}
+      </section>
+      {table.length > 1 && (
+        <section className="container-wide section">
+          <div className="pf-section-head"><h2 className="h2">Compare plans</h2></div>
+          <div className="pf-table-wrap">
+            <table className="pf-compare-table">
+              <thead><tr><th scope="col"><span className="sr-only">Feature</span></th>{table.map((p) => <th key={p.id} scope="col">{p.name}</th>)}</tr></thead>
+              <tbody>{rows.map(([label, cell]) => <tr key={label}><th scope="row">{label}</th>{table.map((p) => <td key={p.id}>{cell(p)}</td>)}</tr>)}</tbody>
+            </table>
+          </div>
+        </section>
       )}
+      <section className="container-wide section">
+        <div className="pf-section-head"><h2 className="h2">Questions people ask</h2></div>
+        <div className="pf-faq">{FAQ.map(([q, a]) => <details key={q}><summary>{q}</summary><p>{a}</p></details>)}</div>
+      </section>
     </>
   );
 }
@@ -431,6 +500,7 @@ export function StartStore() {
   const [planId, setPlanId] = useState(params.get('plan') ?? '');
   const [currency, setCurrency] = useState('PKR');
   const [check, setCheck] = useState<{ slug: string; available: boolean; reason: string | null } | null>(null);
+  const [opening, setOpening] = useState(false);
   const allowance = useQuery({
     queryKey: ['platform', 'allowance'],
     queryFn: () => api<{ count: number; limit: number; remaining: number; unlimited: boolean; trialAvailable: boolean }>('/platform/allowance'),
@@ -452,12 +522,12 @@ export function StartStore() {
 
   const create = useMutation({
     mutationFn: () => api<OwnedStore & { status: string }>('/platform/stores', { method: 'POST', body: { name, slug, planId, currency } }),
-    onSuccess: (store) => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['platform', 'my-stores'] });
       queryClient.invalidateQueries({ queryKey: ['platform', 'allowance'] });
       queryClient.invalidateQueries({ queryKey: ['account'] });
-      navigate(`/dashboard/${store.slug}/setup`);
     },
+    onError: () => setOpening(false),
   });
 
   const plan = useMemo(() => plans.find((p) => p.id === planId), [plans, planId]);
@@ -484,11 +554,24 @@ export function StartStore() {
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    setOpening(true);
     create.mutate();
   };
+  const created = create.data;
+  const isPaid = Boolean(created && created.status !== 'active');
   return (
     <section className="container section">
       <Seo title="Create your store" />
+      {opening && (
+        <StoreOpening
+          name={name}
+          address={storeAddress(created?.slug ?? slug)}
+          done={create.isSuccess}
+          paid={isPaid}
+          storeUrl={created && !isPaid ? (created.storefrontUrl ?? storefrontUrl(created.slug)) : null}
+          onDashboard={() => created && navigate(`/dashboard/${created.slug}/${isPaid ? 'billing' : 'setup'}`)}
+        />
+      )}
       <form className="pf-start" onSubmit={submit}>
         <div className="stack" style={{ '--stack-gap': 'var(--space-5)' } as React.CSSProperties}>
           <div className="stack" style={{ '--stack-gap': '6px' } as React.CSSProperties}>
@@ -508,7 +591,7 @@ export function StartStore() {
           </div>
           <h2 className="h3">Choose a plan</h2>
           {allowance.data && !allowance.data.trialAvailable && <p className="small muted">You have already used your free trial, so only paid plans are shown.</p>}
-          {info.data && <PlanCards plans={plans} selected={planId} onSelect={setPlanId} />}
+          {info.isPending ? <PageLoader /> : info.isError ? <PlansError retry={() => info.refetch()} /> : <PlanCards plans={plans} selected={planId} onSelect={setPlanId} />}
         </div>
         <aside className="card pf-card-pad pf-summary stack">
           <h2 className="h4">Summary</h2>

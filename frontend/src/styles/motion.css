@@ -104,3 +104,12 @@ a.card:hover, .card[data-clickable='true']:hover, .stat[href]:hover, a.stat:hove
   .btn:hover:not(:disabled), a.card:hover, a.stat:hover, .admin-nav a:hover:not(.active) { transform: none; }
   *, *::before, *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
 }
+
+.greeting-word { display: inline-block; animation: greet-blink 0.9s steps(1, end) both, greet-in 0.45s cubic-bezier(.3, 1.5, .5, 1) both; }
+@keyframes greet-blink { 0% { opacity: 0; } 18% { opacity: 1; } 36% { opacity: 0.15; } 54% { opacity: 1; } }
+@keyframes greet-in { from { transform: translateY(8px) scale(0.96); } }
+.greeting-wave { display: inline-block; margin-left: 0.25em; transform-origin: 70% 80%; animation: greet-wave 2.6s ease-in-out infinite; }
+@keyframes greet-wave { 0%, 60%, 100% { transform: rotate(0); } 10%, 30% { transform: rotate(16deg); } 20%, 40% { transform: rotate(-8deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .greeting-word, .greeting-wave { animation: none; }
+}

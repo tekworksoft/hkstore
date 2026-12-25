@@ -25,12 +25,13 @@ Object.assign(process.env, {
 });
 
 import { PlatformService } from '../src/modules/platform/platform.service';
+import { CatalogService } from '../src/modules/catalog/catalog.service';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap';
 import { DatabaseService } from '../src/common/database/database.service';
 
-const sign = (sub: string, email: string) =>
-  new SignJWT({ email }).setProtectedHeader({ alg: 'HS256' }).setSubject(sub).setAudience('authenticated')
+const sign = (sub: string, email: string, extra: Record<string, unknown> = {}) =>
+  new SignJWT({ email, ...extra }).setProtectedHeader({ alg: 'HS256' }).setSubject(sub).setAudience('authenticated')
     .setIssuer(`${SUPABASE_URL}/auth/v1`).setIssuedAt().setExpirationTime('1h').sign(new TextEncoder().encode(JWT_SECRET));
 
 describe('Multi-store platform (e2e)', () => {
@@ -199,6 +200,58 @@ describe('Multi-store platform (e2e)', () => {
     expect(customers.body.items.some((c: any) => c.email === 'shopper@example.com')).toBe(true);
   });
 
+  it('takes a transfer payment with a receipt that the owner approves or rejects', async () => {
+    const host = 'ali-fashion.storekholo.test';
+    const admin = (path: string) => http.post(path).set(auth(ownerToken)).set('x-store-slug', 'ali-fashion');
+    let options = await http.get('/checkout/options').set('x-store-host', host).expect(200);
+    expect(options.body.paymentMethods.map((m: any) => m.id)).toEqual(['cod']);
+    await http.put('/admin/settings/payments').set(auth(ownerToken)).set('x-store-slug', 'ali-fashion')
+      .send({ value: { cod: true, accounts: [{ id: 'a1', type: 'jazzcash', title: 'JazzCash', accountName: 'Ali Khan', accountNumber: '03001234567' }] }, isPublic: true }).expect(200);
+    options = await http.get('/checkout/options').set('x-store-host', host).expect(200);
+    expect(options.body.paymentMethods.map((m: any) => m.id)).toEqual(['cod', 'jazzcash']);
+
+    const product = await http.get('/catalog/products/lawn-suit').set('x-store-host', host).expect(200);
+    const order = async (paymentMethod: string) => {
+      const cart = await http.post('/cart/items').set('x-store-host', host).send({ variantId: product.body.variants[0].id, quantity: 1 }).expect(201);
+      return http.post('/checkout/orders').set('x-store-host', host).set('x-cart-token', cart.body.token)
+        .send({ email: 'guest@example.com', shippingAddress: { fullName: 'Sana Malik', line1: 'House 7, Street 12', city: 'Islamabad', postalCode: '44000', country: 'pk', phone: '+92 300 7654321' }, shippingMethodId: options.body.shippingMethods[0].id, paymentProvider: 'manual', paymentMethod });
+    };
+    expect((await order('easypaisa')).status).toBe(400);
+    const placed = await order('jazzcash');
+    expect(placed.status).toBe(201);
+    const token = placed.body.order.accessToken;
+    const view = await http.get(`/orders/by-token/${token}`).set('x-store-host', host).expect(200);
+    expect(view.body).toMatchObject({ payment_method: 'jazzcash', receipt_status: 'none', paymentMethodLabel: 'JazzCash' });
+    expect(view.body.paymentAccounts[0]).toMatchObject({ accountNumber: '03001234567' });
+
+    await http.post(`/orders/by-token/${token}/receipt`).set('x-store-host', host).field('reference', 'TID1').expect(400);
+    const uploaded = await http.post(`/orders/by-token/${token}/receipt`).set('x-store-host', host)
+      .attach('file', receipt, { filename: 'r.png', contentType: 'image/png' }).field('reference', 'TID 7731');
+    expect(uploaded.status).toBe(201);
+    expect(uploaded.body).toMatchObject({ receipt_status: 'submitted', receipt_reference: 'TID 7731' });
+    const orderId = placed.body.order.id;
+    const list = await http.get('/admin/orders').set(auth(ownerToken)).set('x-store-slug', 'ali-fashion').expect(200);
+    expect(list.body.items.find((o: any) => o.id === orderId).receipt_status).toBe('submitted');
+    const toCheck = await http.get('/admin/orders?receipt=to_check').set(auth(ownerToken)).set('x-store-slug', 'ali-fashion').expect(200);
+    expect(toCheck.body.items.map((o: any) => o.id)).toEqual([orderId]);
+    const summary = await http.get('/admin/reports/summary').set(auth(ownerToken)).set('x-store-slug', 'ali-fashion').expect(200);
+    expect(summary.body.pending.receipts_to_check).toBe(1);
+    const image = await http.get(`/admin/orders/${orderId}/receipt`).set(auth(ownerToken)).set('x-store-slug', 'ali-fashion').expect(200);
+    expect(image.headers['content-type']).toContain('image/webp');
+    await http.get(`/admin/orders/${orderId}/receipt`).set(auth(otherToken)).set('x-store-slug', 'ali-fashion').expect(403);
+
+    const rejected = await admin(`/admin/orders/${orderId}/receipt/reject`).send({ note: 'Amount does not match.' }).expect(201);
+    expect(rejected.body).toMatchObject({ receipt_status: 'rejected', receipt_note: 'Amount does not match.', payment_status: 'pending', has_receipt: true });
+    expect(rejected.body.receipt_path).toBeUndefined();
+    await admin(`/admin/orders/${orderId}/receipt/approve`).expect(409);
+    await http.post(`/orders/by-token/${token}/receipt`).set('x-store-host', host).attach('file', receipt, { filename: 'r.png', contentType: 'image/png' }).expect(201);
+    const approved = await admin(`/admin/orders/${orderId}/receipt/approve`).expect(201);
+    expect(approved.body).toMatchObject({ receipt_status: 'approved', payment_status: 'paid', status: 'confirmed' });
+    const after = await http.get(`/orders/by-token/${token}`).set('x-store-host', host).expect(200);
+    expect(after.body.paymentAccounts).toEqual([]);
+    await http.post(`/orders/by-token/${token}/receipt`).set('x-store-host', host).attach('file', receipt, { filename: 'r.png', contentType: 'image/png' }).expect(409);
+  });
+
   it('connects a custom domain once it is verified', async () => {
     const gated = await http.put('/admin/domain').set(auth(ownerToken)).set('x-store-slug', 'ali-fashion').send({ domain: 'alifashion.pk' }).expect(403);
     expect(gated.body.message).toContain('does not include a custom domain');
@@ -243,6 +296,12 @@ describe('Multi-store platform (e2e)', () => {
     expect(plans.body.items.length).toBe(7);
     const trial = await http.post('/platform/plans').set(auth(superToken)).send({ name: 'Weekly', price: 0, durationDays: 14 }).expect(201);
     await http.post('/platform/plans').set(auth(ownerToken)).send({ name: 'Hack', price: 0 }).expect(403);
+    const order = plans.body.items.map((p: any, i: number) => ({ id: p.id, sortOrder: plans.body.items.length - i }));
+    await http.post('/platform/plans/reorder').set(auth(ownerToken)).send({ items: order }).expect(403);
+    await http.post('/platform/plans/reorder').set(auth(superToken)).send({ items: order }).expect(200);
+    const reordered = await http.get('/platform/plans?pageSize=100').set(auth(superToken)).expect(200);
+    const ids = reordered.body.items.map((p: any) => p.id);
+    expect(ids.indexOf(order[order.length - 1].id)).toBeLessThan(ids.indexOf(order[0].id));
     const edited = await http.patch(`/platform/plans/${trial.body.id}`).set(auth(superToken))
       .send({ name: 'Weekly', description: null, price: 0, currency: 'PKR', durationDays: 7, maxProducts: null, maxStaff: null, customDomain: false, features: ['7 days'], isActive: true, sortOrder: 0 })
       .expect(200);
@@ -377,7 +436,12 @@ describe('Multi-store platform (e2e)', () => {
 
   it('adds products with image links, edits price and stock quickly and applies the bakery kit', async () => {
     const as = (req: any) => req.set(auth(ownerToken)).set('x-store-slug', 'ali-fashion');
-    const created = await as(http.post('/admin/products')).send({ title: 'Linked Image Tea', price: 500, status: 'active', imageUrls: ['https://cdn.example.com/tea.jpg', 'https://cdn.example.com/tea-2.webp'], variants: [{ sku: 'TEA-LINK-1', stock: 4 }] }).expect(201);
+    const created = await as(http.post('/admin/products')).send({ title: 'Linked Image Tea', price: 500, status: 'active', imageUrls: ['https://cdn.example.com/tea.jpg', 'https://cdn.example.com/tea-2.webp'], variants: [{ sku: 'TEA-LINK-1', stock: 4, costPrice: 320 }] }).expect(201);
+    expect(Number(created.body.variants[0].cost_price)).toBe(320);
+    const publicView = await app.get(CatalogService).productBySlug(created.body.store_id, created.body.slug, true);
+    expect(publicView.variants[0].sku).toBe('TEA-LINK-1');
+    expect(JSON.stringify(publicView)).not.toContain('cost_price');
+    await as(http.post('/admin/products')).send({ title: 'Negative cost', price: 1, variants: [{ sku: 'NEG-COST-1', costPrice: -5 }] }).expect(400);
     expect(created.body.images.map((i: any) => i.url)).toEqual(['https://cdn.example.com/tea.jpg', 'https://cdn.example.com/tea-2.webp']);
     await as(http.post('/admin/products')).send({ title: 'Bad Link', price: 1, imageUrls: ['http://insecure.example.com/a.jpg'] }).expect(400);
     const added = await as(http.post(`/admin/products/${created.body.id}/images/url`)).send({ url: 'https://cdn.example.com/tea-3.png' }).expect(201);
@@ -429,5 +493,63 @@ describe('Multi-store platform (e2e)', () => {
     const counts = await http.get('/platform/admin/service-requests/counts').set(auth(superToken)).expect(200);
     expect(counts.body).toMatchObject({ new: 1, open: 1 });
     await http.put('/platform/admin/settings/services').set(auth(superToken)).send({ value: { show: true, title: 'Help', text: '', packages: [{ id: 'setup', name: 'Setup', price: 5000, period: 'one time' }] } }).expect(200);
+  });
+  it('keeps private super admin notes on a store and shows a platform-wide audit log', async () => {
+    const stores = await http.get('/platform/admin/stores?q=ali-fashion').set(auth(superToken)).expect(200);
+    const storeId = stores.body.items[0].id;
+    await http.get(`/platform/admin/stores/${storeId}/notes`).set(auth(ownerToken)).expect(403);
+    await http.post(`/platform/admin/stores/${storeId}/notes`).set(auth(superToken)).send({ body: '   ' }).expect(400);
+    const added = await http.post(`/platform/admin/stores/${storeId}/notes`).set(auth(superToken)).send({ body: 'Called the owner, paying by JazzCash on Friday.' }).expect(201);
+    expect(added.body).toHaveLength(1);
+    expect(added.body[0]).toMatchObject({ body: 'Called the owner, paying by JazzCash on Friday.', author_email: 'boss@storekholo.test' });
+    const audit = await http.get(`/platform/admin/audit?storeId=${storeId}`).set(auth(superToken)).expect(200);
+    expect(audit.body.items[0]).toMatchObject({ action: 'add_note', entity: 'StoreNote', store_name: expect.any(String), actor_email: 'boss@storekholo.test' });
+    const searched = await http.get('/platform/admin/audit?q=StoreNote').set(auth(superToken)).expect(200);
+    expect(searched.body.total).toBeGreaterThanOrEqual(1);
+    await http.get('/platform/admin/audit').set(auth(ownerToken)).expect(403);
+    await http.delete(`/platform/admin/stores/${storeId}/notes/${added.body[0].id}`).set(auth(superToken)).expect(204);
+    await http.delete(`/platform/admin/stores/${storeId}/notes/${added.body[0].id}`).set(auth(superToken)).expect(404);
+    const after = await http.get(`/platform/admin/stores/${storeId}/notes`).set(auth(superToken)).expect(200);
+    expect(after.body).toEqual([]);
+    const expiring = await http.get('/platform/admin/stores?attention=receipt').set(auth(superToken)).expect(200);
+    expect(expiring.body.items.every((s: any) => s.pending_payments > 0)).toBe(true);
+  });
+
+  it('asks for the second step when an account has two-step sign-in turned on', async () => {
+    const id = randomUUID();
+    await db.exec(`insert into auth.users (id, email) values ($1, $2)`, [id, 'twostep@example.com']);
+    const firstStep = await sign(id, 'twostep@example.com', { aal: 'aal1' });
+    await http.get('/account/me').set(auth(firstStep)).expect(200);
+    await db.exec(`insert into auth.mfa_factors (user_id, factor_type, status) values ($1, 'totp', 'unverified')`, [id]);
+    await http.get('/account/me').set(auth(await sign(id, 'twostep@example.com', { aal: 'aal1', jti: 'a' }))).expect(200);
+    const otherId = randomUUID();
+    await db.exec(`insert into auth.users (id, email) values ($1, $2)`, [otherId, 'twostep2@example.com']);
+    await db.exec(`insert into auth.mfa_factors (user_id, factor_type, status) values ($1, 'totp', 'verified')`, [otherId]);
+    const blocked = await http.get('/account/me').set(auth(await sign(otherId, 'twostep2@example.com', { aal: 'aal1' }))).expect(401);
+    expect(blocked.body.message).toContain('authenticator app');
+    await http.get('/account/me').set(auth(await sign(otherId, 'twostep2@example.com'))).expect(401);
+    const me = await http.get('/account/me').set(auth(await sign(otherId, 'twostep2@example.com', { aal: 'aal2' }))).expect(200);
+    expect(me.body.email).toBe('twostep2@example.com');
+    const listed = await http.get('/platform/admin/users?q=twostep2').set(auth(superToken)).expect(200);
+    expect(listed.body.items[0].two_step).toBe(true);
+    await http.post(`/platform/admin/users/${otherId}/two-step/reset`).set(auth(ownerToken)).expect(403);
+    const reset = await http.post(`/platform/admin/users/${otherId}/two-step/reset`).set(auth(superToken)).expect(200);
+    expect(reset.body.removed).toBe(1);
+  });
+
+  it('lets only the owner delete their own store after typing its address', async () => {
+    const owner = await user('closer@example.com');
+    const helper = await user('closer.helper@example.com');
+    const created = { body: await app.get(PlatformService).createStore({ id: owner.id, email: 'closer@example.com', role: 'customer', platformRole: 'user' } as any, { name: 'Closing Soon', slug: 'closing-soon', planId: starterId }) };
+    await db.exec(`insert into store_members (store_id, user_id, role) values ($1, $2, 'owner')`, [created.body.id, helper.id]);
+    const scoped = (token: string) => http.post('/admin/store/delete').set(auth(token)).set('x-store-slug', 'closing-soon');
+    await scoped(helper.token).send({ confirm: 'closing-soon' }).expect(403);
+    await scoped(otherToken).send({ confirm: 'closing-soon' }).expect(403);
+    await scoped(owner.token).send({ confirm: 'closing' }).expect(400);
+    expect(await db.maybeOne(`select 1 from stores where id = $1`, [created.body.id])).toBeTruthy();
+    await scoped(owner.token).send({ confirm: 'Closing-Soon' }).expect(204);
+    expect(await db.maybeOne(`select 1 from stores where id = $1`, [created.body.id])).toBeNull();
+    const mine = await http.get('/platform/my-stores').set(auth(owner.token)).expect(200);
+    expect(mine.body.some((s: any) => s.slug === 'closing-soon')).toBe(false);
   });
 });

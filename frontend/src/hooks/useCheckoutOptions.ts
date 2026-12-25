@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { PaymentAccount } from '@/lib/types';
 
 export interface CheckoutOptions {
   shippingMethods: { id: string; name: string; description: string | null; rate: number; free_over: number | null; min_days: number; max_days: number; countries: string[] }[];
   paymentProviders: { id: string; label: string; redirects: boolean }[];
+  paymentMethods?: { id: string; label: string; transfer: boolean; accounts: PaymentAccount[] }[];
   guestCheckout: boolean;
   currency: string;
 }

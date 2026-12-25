@@ -1,8 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { IconName } from '@/components/ui/Icon';
 import { api } from '@/lib/api';
 import { useBrandColors, useFavicon } from '@/lib/brand';
-import { PLATFORM_NAME, ROOT_DOMAIN } from '@/lib/tenant';
+import { isDesignPreview, PLATFORM_NAME, ROOT_DOMAIN } from '@/lib/tenant';
+import { PREVIEW_MESSAGE } from '@/lib/homeLayout';
 import { Plan } from '@/lib/types';
 
 export interface LandingItem {
@@ -12,6 +14,7 @@ export interface LandingItem {
 }
 
 export interface PlatformSettings {
+  landingLayout?: { key: string; hidden?: boolean }[];
   name?: string;
   tagline?: string;
   supportEmail?: string;
@@ -65,7 +68,7 @@ export interface PublicInfo {
   rootDomain: string;
 }
 
-export const LANDING_DEFAULTS: Required<Omit<PlatformSettings, 'graceDays' | 'supportEmail' | 'phone' | 'whatsapp' | 'logoUrl' | 'faviconUrl' | 'announcement' | 'facebookUrl' | 'instagramUrl' | 'tiktokUrl' | 'youtubeUrl'>> = {
+export const LANDING_DEFAULTS: Required<Omit<PlatformSettings, 'graceDays' | 'supportEmail' | 'phone' | 'whatsapp' | 'logoUrl' | 'faviconUrl' | 'announcement' | 'facebookUrl' | 'instagramUrl' | 'tiktokUrl' | 'youtubeUrl' | 'landingLayout'>> = {
   name: PLATFORM_NAME,
   tagline: 'Apna online store kholo, minutes mein.',
   primaryColor: '#6d3bff',
@@ -160,12 +163,38 @@ export function usePlatformInfo() {
   return useQuery({ queryKey: ['platform', 'public'], queryFn: () => api<PublicInfo>('/platform/public'), staleTime: 5 * 60_000 });
 }
 
+let previewOverride: PlatformSettings | null = null;
+const previewListeners = new Set<() => void>();
+
+function subscribePreview(listener: () => void) {
+  previewListeners.add(listener);
+  return () => previewListeners.delete(listener);
+}
+
+function usePlatformPreviewListener() {
+  useEffect(() => {
+    if (!isDesignPreview) return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin || event.source !== window.parent) return;
+      const data = event.data as { type?: string; settings?: PlatformSettings } | null;
+      if (data?.type !== PREVIEW_MESSAGE || !data.settings || typeof data.settings !== 'object') return;
+      previewOverride = data.settings;
+      previewListeners.forEach((l) => l());
+    };
+    window.addEventListener('message', onMessage);
+    window.parent.postMessage({ type: `${PREVIEW_MESSAGE}-ready` }, window.location.origin);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+}
+
 export function usePlatformBrand() {
   const { data } = usePlatformInfo();
-  return withLandingDefaults(data?.platform);
+  const override = useSyncExternalStore(subscribePreview, () => previewOverride, () => null);
+  return useMemo(() => withLandingDefaults(override ? { ...data?.platform, ...override } : data?.platform), [data, override]);
 }
 
 export function PlatformTheme() {
+  usePlatformPreviewListener();
   const brand = usePlatformBrand();
   useBrandColors(brand.primaryColor, brand.accentColor);
   useFavicon(brand.faviconUrl);

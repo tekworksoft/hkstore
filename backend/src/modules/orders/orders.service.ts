@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { AuditService } from '../../common/audit/audit.service';
 import { DatabaseService, Tx } from '../../common/database/database.service';
 import { QueryBuilder } from '../../common/database/sql';
@@ -11,6 +11,8 @@ import { EmailService } from '../email/email.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { GatewayRegistry } from '../payments/gateway.registry';
+import { StorageService } from '../media/storage.service';
+import { StorePaymentSettings, TRANSFER_LABELS, TRANSFER_TYPES, TransferType } from './store-payments';
 
 export type OrderStatus = 'pending' | 'confirmed' | 'processing' | 'shipped' | 'delivered' | 'cancelled' | 'refunded' | 'partially_refunded';
 
@@ -39,6 +41,7 @@ const STATUS_MESSAGES: Record<string, string> = {
 export interface OrderFilters extends PageQueryDto {
   status?: string;
   paymentStatus?: string;
+  receipt?: string;
   fulfillmentStatus?: string;
   from?: string;
   to?: string;
@@ -58,6 +61,7 @@ export class OrdersService {
     private readonly gateways: GatewayRegistry,
     private readonly settings: SettingsService,
     private readonly config: AppConfig,
+    private readonly storage: StorageService,
   ) {}
 
   async storeRow(storeId: string, tx: Tx = this.db) {
@@ -129,14 +133,16 @@ export class OrdersService {
       this.db.many(`select id, provider, provider_reference, amount, currency, status, failure_reason, created_at, updated_at from payments where order_id = $1 order by created_at`, [id]),
       this.db.many(`select * from refunds where order_id = $1 order by created_at`, [id]),
     ]);
-    return { ...order, items, events, payments, refunds, allowedTransitions: STATUS_FLOW[order.status as OrderStatus] ?? [] };
+    const { receipt_path, ...rest } = order;
+    return { ...rest, has_receipt: Boolean(receipt_path), paymentMethodLabel: TRANSFER_LABELS[order.payment_method as TransferType] ?? (order.payment_method === 'cod' ? 'Cash on delivery' : null), items, events, payments, refunds, allowedTransitions: STATUS_FLOW[order.status as OrderStatus] ?? [] };
   }
 
   async publicView(where: string, params: unknown[]) {
     const order = await this.db.one(
       `select id, number, email, status, payment_status, fulfillment_status, currency, subtotal, discount_total, shipping_total, tax_total,
          total, refunded_total, discount_code, shipping_method_name, shipping_address, payment_provider, carrier, tracking_number, tracking_url,
-         access_token, placed_at, paid_at, shipped_at, delivered_at, cancelled_at, store_id
+         access_token, placed_at, paid_at, shipped_at, delivered_at, cancelled_at, store_id,
+         payment_method, receipt_status, receipt_reference, receipt_note, receipt_uploaded_at
        from orders where ${where}`,
       params,
       'Order',
@@ -146,7 +152,60 @@ export class OrdersService {
       this.db.many(`select type, message, created_at from order_events where order_id = $1 and is_customer_visible order by created_at`, [order.id]),
     ]);
     const { id, store_id, ...rest } = order;
-    return { ...rest, id, items, events };
+    const transfer = TRANSFER_TYPES.includes(order.payment_method as TransferType);
+    const paymentAccounts = transfer && order.payment_status !== 'paid' && order.status !== 'cancelled'
+      ? ((await this.settings.get<StorePaymentSettings>(store_id, 'payments')).accounts ?? []).filter((a) => a.type === order.payment_method)
+      : [];
+    return { ...rest, id, items, events, paymentMethodLabel: transfer ? TRANSFER_LABELS[order.payment_method as TransferType] : null, paymentAccounts };
+  }
+
+  async submitReceipt(storeId: string, token: string, file: { buffer: Buffer; mimetype: string; size: number } | undefined, reference: string | undefined) {
+    if (!/^[a-f0-9]{48}$/.test(token)) throw new BadRequestException('Invalid order link');
+    if (!file) throw new BadRequestException('Attach a screenshot or photo of your payment receipt.');
+    const order = await this.db.one(`select * from orders where access_token = $1 and store_id = $2`, [token, storeId], 'Order');
+    if (!TRANSFER_TYPES.includes(order.payment_method)) throw new BadRequestException('This order is not paid by transfer.');
+    if (order.payment_status === 'paid' || order.status === 'cancelled') throw new ConflictException('This order no longer needs a receipt.');
+    if (order.receipt_status === 'approved') throw new ConflictException('Your payment is already approved.');
+    const stored = await this.storage.storeImage('payment-receipts', `stores/${storeId}/orders`, file);
+    const previous = order.receipt_path as string | null;
+    await this.db.transaction(async (tx) => {
+      await tx.exec(
+        `update orders set receipt_path = $2, receipt_reference = $3, receipt_status = 'submitted', receipt_note = null, receipt_uploaded_at = now() where id = $1`,
+        [order.id, stored.storagePath, reference?.trim() || null],
+      );
+      await this.addEvent(tx, order.id, 'receipt_uploaded', `Payment receipt uploaded${reference?.trim() ? ` (reference ${reference.trim()})` : ''}. The store will check it soon.`);
+      await this.notifications.notify({ storeId, audience: 'admin', type: 'payment_receipt', title: `Receipt uploaded for order #${order.number}`, body: `${TRANSFER_LABELS[order.payment_method as TransferType]} · check it and approve`, link: `orders/${order.id}` }, tx);
+    });
+    if (previous) await this.storage.removeImage('payment-receipts', previous).catch(() => undefined);
+    return this.byAccessToken(storeId, token);
+  }
+
+  async receiptImage(storeId: string, orderId: string) {
+    const order = await this.db.one(`select receipt_path from orders where id = $1 and store_id = $2`, [orderId, storeId], 'Order');
+    if (!order.receipt_path) throw new NotFoundException('No receipt was uploaded.');
+    return this.storage.read('payment-receipts', order.receipt_path);
+  }
+
+  async approveReceipt(storeId: string, orderId: string, actorId: string) {
+    const order = await this.db.one(`select * from orders where id = $1 and store_id = $2`, [orderId, storeId], 'Order');
+    if (order.receipt_status !== 'submitted') throw new ConflictException('There is no receipt waiting for approval.');
+    await this.markPaid(orderId, { provider: order.payment_provider, reference: order.receipt_reference }, actorId);
+    await this.db.exec(`update orders set receipt_status = 'approved' where id = $1`, [orderId]);
+  }
+
+  async rejectReceipt(storeId: string, orderId: string, actorId: string, note: string) {
+    const order = await this.db.one(`select * from orders where id = $1 and store_id = $2`, [orderId, storeId], 'Order');
+    if (order.receipt_status !== 'submitted') throw new ConflictException('There is no receipt waiting for approval.');
+    await this.db.transaction(async (tx) => {
+      const updated = await tx.one(`update orders set receipt_status = 'rejected', receipt_note = $2 where id = $1 returning *`, [orderId, note.trim()]);
+      await this.addEvent(tx, orderId, 'receipt_rejected', `Payment receipt not accepted: ${note.trim()}`, actorId);
+      const payload = await this.emailPayload(updated, tx);
+      await this.email.enqueue('order_status', { email: updated.email }, {
+        ...payload, statusLabel: 'waiting for payment', message: `We could not match your payment receipt. ${note.trim()} Please upload a new receipt from your order page.`,
+      }, tx, storeId);
+      await this.notifications.notify({ storeId, userId: updated.user_id, type: 'order', title: `Receipt for order #${updated.number} needs another look`, link: `/account/orders/${orderId}` }, tx);
+    });
+    await this.audit.log({ storeId, actorId, action: 'reject_receipt', entity: 'Order', entityId: orderId });
   }
 
   byAccessToken(storeId: string, token: string) {
@@ -179,6 +238,7 @@ export class OrdersService {
     const qb = new QueryBuilder().where(`o.store_id = ?`, storeId);
     qb.whereIf(filters.status, `o.status = ?::order_status`);
     qb.whereIf(filters.paymentStatus, `o.payment_status = ?::payment_status`);
+    if (filters.receipt === 'to_check') qb.where(`o.receipt_status = 'submitted' and o.payment_status <> 'paid' and o.status <> 'cancelled'`);
     qb.whereIf(filters.fulfillmentStatus, `o.fulfillment_status = ?::fulfillment_status`);
     qb.whereIf(filters.from, `o.placed_at >= ?::date`);
     qb.whereIf(filters.to, `o.placed_at < ?::date + 1`);
@@ -194,7 +254,7 @@ export class OrdersService {
     const qb = this.filterQuery(storeId, filters);
     const { limit, offset } = pageWindow(filters);
     const rows = await this.db.many(
-      `select o.id, o.number, o.email, o.status, o.payment_status, o.fulfillment_status, o.total, o.currency, o.placed_at, o.payment_provider,
+      `select o.id, o.number, o.email, o.status, o.payment_status, o.fulfillment_status, o.total, o.currency, o.placed_at, o.payment_provider, o.payment_method, o.receipt_status,
          o.shipping_address->>'fullName' as customer_name, o.shipping_address->>'country' as country,
          (select coalesce(sum(quantity), 0)::int from order_items where order_id = o.id) as item_count,
          count(*) over() as total_count

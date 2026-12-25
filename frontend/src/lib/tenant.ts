@@ -46,6 +46,8 @@ const hostname = typeof window === 'undefined' ? 'localhost' : window.location.h
 const pathSlug = typeof window === 'undefined' ? null : /^\/s\/([a-z0-9-]{3,40})(?:\/|$)/.exec(window.location.pathname)?.[1] ?? null;
 const previewSlug = pathSlug ?? readPreview();
 
+export const isDesignPreview = typeof window !== 'undefined' && window.parent !== window && new URLSearchParams(window.location.search).has('preview');
+
 export const STORE_BASE = pathSlug ? `/s/${pathSlug}` : '';
 
 export function appPath(pathname = typeof window === 'undefined' ? '/' : window.location.pathname) {

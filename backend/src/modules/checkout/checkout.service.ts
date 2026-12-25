@@ -12,6 +12,7 @@ import { OrdersService } from '../orders/orders.service';
 import { GatewayRegistry } from '../payments/gateway.registry';
 import { PricingService } from '../pricing/pricing.service';
 import { PlaceOrderDto, QuoteDto } from './checkout.dto';
+import { paymentMethodsFor, StorePaymentSettings } from '../orders/store-payments';
 
 @Injectable()
 export class CheckoutService {
@@ -36,7 +37,15 @@ export class CheckoutService {
       [store.id],
     );
     const checkout = await this.settings.get<{ guestCheckout?: boolean }>(store.id, 'checkout');
-    return { shippingMethods: methods, paymentProviders: this.gateways.options(), guestCheckout: checkout.guestCheckout !== false, currency: store.currency };
+    const payments = await this.settings.get<StorePaymentSettings>(store.id, 'payments');
+    const manual = this.gateways.options().find((g) => g.id === 'manual');
+    return {
+      shippingMethods: methods,
+      paymentProviders: this.gateways.options(),
+      paymentMethods: manual ? paymentMethodsFor(payments, manual.label) : [],
+      guestCheckout: checkout.guestCheckout !== false,
+      currency: store.currency,
+    };
   }
 
   quote(identity: CartIdentity, dto: QuoteDto) {
@@ -47,6 +56,12 @@ export class CheckoutService {
     const checkoutSettings = await this.settings.get<{ guestCheckout?: boolean }>(identity.store.id, 'checkout');
     if (!identity.user && checkoutSettings.guestCheckout === false) throw new ForbiddenException('Please sign in to check out.');
     const gateway = this.gateways.get(dto.paymentProvider);
+    let paymentMethod: string | null = null;
+    if (gateway.id === 'manual') {
+      const methods = paymentMethodsFor(await this.settings.get<StorePaymentSettings>(identity.store.id, 'payments'), gateway.label);
+      paymentMethod = dto.paymentMethod ?? methods[0]!.id;
+      if (!methods.some((m) => m.id === paymentMethod)) throw new BadRequestException('This store does not accept that payment method.');
+    }
     const cart = await this.carts.find(identity);
     if (!cart) throw new BadRequestException('Your cart is empty.');
     const email = identity.user?.email ?? dto.email.toLowerCase();
@@ -90,13 +105,13 @@ export class CheckoutService {
 
       const order = await tx.one(
         `insert into orders (store_id, user_id, email, currency, subtotal, discount_total, shipping_total, tax_total, total, discount_id, discount_code,
-           shipping_method_id, shipping_method_name, shipping_address, billing_address, payment_provider, payment_status, notes)
-         values ($17, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'pending', $16) returning *`,
+           shipping_method_id, shipping_method_name, shipping_address, billing_address, payment_provider, payment_status, notes, payment_method)
+         values ($17, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'pending', $16, $18) returning *`,
         [
           identity.user?.id ?? null, email, quote.currency, quote.subtotal, quote.discountTotal, quote.shippingTotal, quote.taxTotal, quote.total,
           quote.discount?.id ?? null, quote.discount?.valid ? quote.discount.code : null, quote.shippingMethod.id, quote.shippingMethod.name,
           JSON.stringify(dto.shippingAddress), JSON.stringify(dto.billingAddress ?? dto.shippingAddress), gateway.id, dto.notes ?? null,
-          identity.store.id,
+          identity.store.id, paymentMethod,
         ],
       );
 

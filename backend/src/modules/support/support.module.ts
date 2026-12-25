@@ -70,6 +70,8 @@ export class SupportService {
       `select t.*, o.number as order_number,
          (select count(*)::int from support_messages m where m.ticket_id = t.id) as message_count,
          (select max(created_at) from support_messages m where m.ticket_id = t.id) as last_message_at,
+         (select left(m.body, 140) from support_messages m where m.ticket_id = t.id order by m.created_at desc limit 1) as last_message,
+         (select m.is_staff from support_messages m where m.ticket_id = t.id order by m.created_at desc limit 1) as last_from_staff,
          count(*) over() as total_count
        from support_tickets t left join orders o on o.id = t.order_id
        ${qb.whereSql} order by t.status = 'closed', t.updated_at desc limit ${qb.param(limit)} offset ${qb.param(offset)}`,
@@ -90,7 +92,22 @@ export class SupportService {
        left join profiles pr on pr.id = m.author_id where m.ticket_id = $1 order by m.created_at`,
       [id],
     );
-    return { ...ticket, messages };
+    if (userId) return { ...ticket, messages };
+    const [customer, orders] = await Promise.all([
+      this.db.one(
+        `select count(*)::int as order_count,
+           coalesce(sum(total - refunded_total) filter (where payment_status in ('paid', 'partially_refunded')), 0)::numeric(14,2) as total_spent,
+           (select phone from profiles where id = $3) as phone
+         from orders where store_id = $1 and (user_id = $3 or lower(email) = lower($2))`,
+        [storeId, ticket.email, ticket.user_id],
+      ),
+      this.db.many(
+        `select id, number, status, payment_status, total, currency, placed_at, shipping_address->>'phone' as phone, shipping_address->>'city' as city
+         from orders where store_id = $1 and (user_id = $3 or lower(email) = lower($2)) order by placed_at desc limit 5`,
+        [storeId, ticket.email, ticket.user_id],
+      ),
+    ]);
+    return { ...ticket, messages, customer: { ...customer, phone: customer.phone ?? orders.find((o) => o.phone)?.phone ?? null, city: orders.find((o) => o.city)?.city ?? null }, orders };
   }
 
   async reply(storeId: string, id: string, dto: ReplyDto, actor: AuthUser) {

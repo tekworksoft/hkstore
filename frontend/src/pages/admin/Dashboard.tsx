@@ -9,13 +9,18 @@ import { date, money, number } from '@/lib/format';
 import { Page } from '@/lib/types';
 import { GettingStarted } from './GettingStarted';
 import { AdminPageHead } from './shared';
+import { useAuth } from '@/providers/AuthProvider';
+import { Greeting } from '@/components/ui/Greeting';
+import { useStore } from '@/providers/StoreProvider';
+
+
 
 const RANGES = [7, 30, 90, 365];
 
 interface Summary {
   current: { revenue: number; orders: number; paid_orders: number; average_order_value: number; customers: number; newCustomers: number };
   change: { revenue: number | null; orders: number | null; averageOrderValue: number | null };
-  pending: { to_fulfil: number; awaiting_payment: number };
+  pending: { to_fulfil: number; awaiting_payment: number; receipts_to_check: number };
   inventory: { sku_count: number; units: number; stock_value: number; out_of_stock: number; low_stock: number };
   statusBreakdown: { status: string; count: number }[];
 }
@@ -81,6 +86,10 @@ export function Dashboard() {
   const low = useReport<{ id: string; product_id: string; sku: string; title: string; variant_title: string; stock: number }[]>('low-stock', days);
   const recent = useQuery({ queryKey: ['admin', '/admin/orders', 'recent'], queryFn: () => api<Page<any>>('/admin/orders', { query: { pageSize: 6 } }) });
   const s = summary.data;
+  const { profile } = useAuth();
+  const { settings, store } = useStore();
+  const first = profile?.full_name?.trim().split(/\s+/)[0];
+  const storeName = settings.store.name || store?.name;
 
   const kpis = s
     ? [
@@ -93,11 +102,11 @@ export function Dashboard() {
 
   return (
     <>
-      <AdminPageHead title="Dashboard" description="A live view of sales, fulfilment and stock." actions={<RangePicker days={days} onChange={setDays} />} />
+      <AdminPageHead title={<Greeting name={first} />} description={`Here is how ${storeName || 'your store'} is doing.`} actions={<RangePicker days={days} onChange={setDays} />} />
       <GettingStarted />
       <div className="kpis">
         {summary.isPending
-          ? Array.from({ length: 4 }, (_, i) => <div key={i} className="card"><Skeleton height={60} /></div>)
+          ? Array.from({ length: 4 }, (_, i) => <div key={i} className="card kpi" aria-hidden="true"><Skeleton width="45%" height={11} /><Skeleton width="70%" height={28} style={{ margin: '8px 0 6px' }} /><Skeleton width="55%" height={10} /></div>)
           : kpis.map((k) => (
               <div key={k.label} className="card kpi">
                 <span className="eyebrow">{k.label}</span>
@@ -106,8 +115,9 @@ export function Dashboard() {
               </div>
             ))}
       </div>
-      {s && (s.pending.to_fulfil > 0 || s.pending.awaiting_payment > 0 || s.inventory.low_stock > 0) && (
+      {s && (s.pending.to_fulfil > 0 || s.pending.awaiting_payment > 0 || s.inventory.low_stock > 0 || s.pending.receipts_to_check > 0) && (
         <div className="cluster" style={{ marginBottom: 16 }}>
+          {s.pending.receipts_to_check > 0 && <Link className="chip chip-attention" to="/admin/orders?receipt=to_check"><StatusBadge status="submitted" label="Receipts" /> {s.pending.receipts_to_check} payment receipt{s.pending.receipts_to_check === 1 ? '' : 's'} to check</Link>}
           {s.pending.to_fulfil > 0 && <Link className="chip" to="/admin/orders?status=confirmed"><StatusBadge status="confirmed" /> {s.pending.to_fulfil} to fulfil</Link>}
           {s.pending.awaiting_payment > 0 && <Link className="chip" to="/admin/orders?status=pending"><StatusBadge status="pending" /> {s.pending.awaiting_payment} awaiting payment</Link>}
           {s.inventory.low_stock + s.inventory.out_of_stock > 0 && <Link className="chip" to="/admin/inventory?lowStock=true"><StatusBadge status="failed" /> {s.inventory.low_stock + s.inventory.out_of_stock} low or out of stock</Link>}
@@ -181,11 +191,33 @@ export function Dashboard() {
   );
 }
 
+const METHOD_LABELS: Record<string, string> = { cod: 'Cash on delivery', bank: 'Bank transfer', easypaisa: 'Easypaisa', jazzcash: 'JazzCash', stripe: 'Card' };
+
+function ShareBars({ rows, empty }: { rows: { key: string; label: string; orders: number; revenue: number }[]; empty: string }) {
+  const total = rows.reduce((sum, r) => sum + Number(r.revenue), 0);
+  if (!rows.length || !total) return <p className="small muted">{empty}</p>;
+  return (
+    <div className="share-bars">
+      {rows.map((r) => {
+        const pct = Math.round((Number(r.revenue) / total) * 100);
+        return (
+          <div key={r.key} className="share-row">
+            <div className="spread"><strong className="small">{r.label}</strong><span className="small tabular">{money(r.revenue)} <span className="muted">· {number(r.orders)} order{r.orders === 1 ? '' : 's'}</span></span></div>
+            <span className="share-track" aria-label={`${pct}% of revenue`}><span style={{ width: `${Math.max(pct, 2)}%` }} /></span>
+            <span className="tiny muted tabular">{pct}%</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export function Reports() {
   const [days, setDays] = useState(30);
   const conversion = useReport<{ sessions: number; product_views: number; add_to_cart: number; checkout_start: number; purchases: number; conversionRate: number | null; note: string }>('conversion', days);
   const products = useReport<{ id: string; title: string; views: number; add_to_carts: number; units: number; revenue: number; conversion_rate: number | null }[]>('products', days);
   const trend = useReport<{ date: string; revenue: number; orders: number }[]>('trend', days);
+  const breakdown = useReport<{ methods: { method: string; orders: number; revenue: number }[]; cities: { city: string; orders: number; revenue: number }[] }>('breakdown', days);
   const c = conversion.data;
   const steps = c ? [['Sessions', c.sessions], ['Viewed a product', c.product_views], ['Added to bag', c.add_to_cart], ['Started checkout', c.checkout_start], ['Purchased', c.purchases]] as const : [];
   const top = Math.max(1, ...steps.map(([, v]) => v));
@@ -209,6 +241,16 @@ export function Reports() {
             ))}
           </div>
           {c && <p className="tiny muted" style={{ marginTop: 12 }}>{c.note}</p>}
+        </div>
+      </div>
+      <div className="admin-grid-even" style={{ marginBottom: 16 }}>
+        <div className="card">
+          <h2 className="card-title">How customers paid</h2>
+          {breakdown.data ? <ShareBars rows={breakdown.data.methods.map((m) => ({ key: m.method, label: METHOD_LABELS[m.method] ?? m.method, orders: m.orders, revenue: m.revenue }))} empty="No paid orders in this period yet." /> : <Skeleton height={160} />}
+        </div>
+        <div className="card">
+          <h2 className="card-title">Top cities</h2>
+          {breakdown.data ? <ShareBars rows={breakdown.data.cities.map((m) => ({ key: m.city, label: m.city, orders: m.orders, revenue: m.revenue }))} empty="Cities appear here once paid orders come in." /> : <Skeleton height={160} />}
         </div>
       </div>
       <DataTable

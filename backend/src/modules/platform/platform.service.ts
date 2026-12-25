@@ -27,6 +27,7 @@ export interface PaymentSubmission {
 
 export interface StoreFilters extends PageQueryDto {
   status?: string;
+  attention?: string;
 }
 
 @Injectable()
@@ -251,6 +252,8 @@ export class PlatformService implements OnModuleInit, OnModuleDestroy {
   async listStores(filters: StoreFilters) {
     const qb = new QueryBuilder();
     qb.whereIf(filters.status, `s.status = ?::store_status`);
+    if (filters.attention === 'receipt') qb.where(`exists (select 1 from subscription_payments sp where sp.store_id = s.id and sp.status = 'submitted')`);
+    if (filters.attention === 'expiring') qb.where(`s.status = 'active' and s.current_period_end < now() + interval '7 days'`);
     if (filters.q) qb.where(`(s.name ilike ? or s.slug::text ilike ? or s.custom_domain::text ilike ? or o.email::text ilike ?)`, ...Array(4).fill(`%${filters.q}%`));
     const { limit, offset } = pageWindow(filters);
     const rows = await this.db.many(
@@ -267,6 +270,43 @@ export class PlatformService implements OnModuleInit, OnModuleDestroy {
       qb.params,
     );
     return toPage(rows.map((r) => this.withUrls(r)) as { total_count?: number }[], filters);
+  }
+
+  storeNotes(storeId: string) {
+    return this.db.many(
+      `select n.id, n.body, n.created_at, p.email as author_email, p.full_name as author_name
+       from platform_store_notes n left join profiles p on p.id = n.author_id where n.store_id = $1 order by n.created_at desc limit 200`,
+      [storeId],
+    );
+  }
+
+  async addStoreNote(storeId: string, body: string, actor: AuthUser) {
+    await this.db.one(`select id from stores where id = $1`, [storeId], 'Store');
+    const note = await this.db.one(`insert into platform_store_notes (store_id, author_id, body) values ($1, $2, $3) returning id`, [storeId, actor.id, body.trim()]);
+    await this.audit.log({ storeId, actorId: actor.id, action: 'add_note', entity: 'StoreNote', entityId: note.id });
+    return this.storeNotes(storeId);
+  }
+
+  async deleteStoreNote(storeId: string, noteId: string, actor: AuthUser) {
+    const removed = await this.db.maybeOne(`delete from platform_store_notes where id = $1 and store_id = $2 returning id`, [noteId, storeId]);
+    if (!removed) throw new NotFoundException('Note not found');
+    await this.audit.log({ storeId, actorId: actor.id, action: 'delete_note', entity: 'StoreNote', entityId: noteId });
+  }
+
+  async platformAudit(filters: PageQueryDto & { storeId?: string }) {
+    const qb = new QueryBuilder();
+    qb.whereIf(filters.storeId, `a.store_id = ?::uuid`);
+    if (filters.q) qb.where(`(a.action ilike ? or a.entity ilike ? or pr.email::text ilike ? or s.name ilike ?)`, ...Array(4).fill(`%${filters.q}%`));
+    const { limit, offset } = pageWindow(filters);
+    const rows = await this.db.many(
+      `select a.id, a.action, a.entity, a.entity_id, a.ip::text as ip, a.created_at, pr.email as actor_email, pr.full_name as actor_name,
+         a.store_id, s.name as store_name, s.slug::text as store_slug, count(*) over() as total_count
+       from audit_logs a left join profiles pr on pr.id = a.actor_id left join stores s on s.id = a.store_id
+       ${qb.whereSql}
+       order by a.created_at desc limit ${qb.param(limit)} offset ${qb.param(offset)}`,
+      qb.params,
+    );
+    return toPage(rows as { total_count?: number }[], filters);
   }
 
   async storeDetail(id: string) {
@@ -322,6 +362,16 @@ export class PlatformService implements OnModuleInit, OnModuleDestroy {
     if (dto.domainStatus === 'active' && store.domain_status !== 'active') await this.domainActivated(id);
     await this.audit.log({ storeId: id, actorId: actor.id, action: 'platform_update', entity: 'Store', entityId: id, data: dto });
     return this.storeDetail(id);
+  }
+
+  async deleteOwnStore(store: StoreContext, actor: AuthUser, confirm: string) {
+    if (store.ownerId !== actor.id) throw new ForbiddenException('Only the store owner can delete this store.');
+    if (confirm.trim().toLowerCase() !== store.slug.toLowerCase()) throw new BadRequestException('Type the store address exactly to confirm.');
+    await this.db.one(`delete from stores where id = $1 and owner_id = $2 returning id`, [store.id, actor.id], 'Store');
+    this.resolver.invalidate();
+    this.guard.invalidate(actor.id);
+    await this.audit.log({ actorId: actor.id, action: 'delete', entity: 'Store', entityId: store.id, data: { slug: store.slug, by: 'owner' } });
+    await this.notifications.notify({ audience: 'platform', type: 'store_deleted', title: `Store deleted: ${store.name}`, body: `${store.slug} · deleted by its owner ${actor.email ?? ''}`.trim() }).catch(() => undefined);
   }
 
   async deleteStore(id: string, actor: AuthUser) {
@@ -391,7 +441,27 @@ export class PlatformService implements OnModuleInit, OnModuleDestroy {
        from profiles p ${qb.whereSql} order by ${orderBy(query.sort, query.direction, { created: 'p.created_at', email: 'p.email', name: 'p.full_name', stores: 'stores_owned' }, 'p.created_at desc')} limit ${qb.param(limit)} offset ${qb.param(offset)}`,
       qb.params,
     );
-    return toPage(rows, query);
+    let twoStep: Set<string> | null = null;
+    try {
+      const factors = await this.db.many<{ user_id: string }>(`select distinct user_id from auth.mfa_factors where user_id = any($1::uuid[]) and status::text = 'verified'`, [rows.map((r) => r.id)]);
+      twoStep = new Set(factors.map((f) => f.user_id));
+    } catch {
+      twoStep = null;
+    }
+    return toPage(rows.map((r) => ({ ...r, two_step: twoStep ? twoStep.has(r.id) : null })) as { total_count?: number }[], query);
+  }
+
+  async resetTwoStep(userId: string, actor: AuthUser) {
+    await this.db.one(`select id from profiles where id = $1`, [userId], 'User');
+    let removed = 0;
+    try {
+      const rows = await this.db.many(`delete from auth.mfa_factors where user_id = $1 returning id`, [userId]);
+      removed = rows.length;
+    } catch (error) {
+      throw new BadRequestException(`Two-step sign-in could not be turned off from here (${(error as Error).message}). Remove the factor in the Supabase dashboard under Authentication, Users.`);
+    }
+    await this.audit.log({ actorId: actor.id, action: 'reset_two_step', entity: 'User', entityId: userId, data: { removed } });
+    return { removed };
   }
 
   async updateUser(id: string, dto: { platformRole?: string; status?: string; maxStores?: number | null }, actor: AuthUser) {

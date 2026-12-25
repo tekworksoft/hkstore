@@ -118,7 +118,7 @@ export class CustomersService {
       if (claimed) await this.email.enqueue('welcome', { email: profile.email, name: profile.full_name }, { name: profile.full_name?.split(' ')[0] || 'there' }, this.db, store.id);
     }
     const stores = await this.db.many(
-      `select s.id, s.slug, s.name, s.status, m.role from store_members m join stores s on s.id = m.store_id where m.user_id = $1 order by s.created_at`,
+      `select s.id, s.slug, s.name, s.status, m.role, s.owner_id = m.user_id as is_owner from store_members m join stores s on s.id = m.store_id where m.user_id = $1 order by s.created_at`,
       [user.id],
     );
     const { welcomed_at, ...rest } = profile;

@@ -12,6 +12,7 @@ export class VariantDto {
   @ApiPropertyOptional({ type: Object }) @IsOptional() @IsObject() options?: Record<string, string>;
   @ApiPropertyOptional() @IsOptional() @ValidateIf((_, v) => v !== null) @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) price?: number | null;
   @ApiPropertyOptional() @IsOptional() @ValidateIf((_, v) => v !== null) @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) compareAtPrice?: number | null;
+  @ApiPropertyOptional({ description: 'What one item costs you. Never shown to customers.' }) @IsOptional() @ValidateIf((_, v) => v !== null) @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) costPrice?: number | null;
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) @Max(1_000_000) stock?: number;
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) lowStockThreshold?: number;
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) weightGrams?: number;

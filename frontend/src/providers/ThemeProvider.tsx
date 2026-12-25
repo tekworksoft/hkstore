@@ -1,9 +1,9 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 
-type Theme = 'light' | 'dark' | 'system';
+export type Theme = 'light' | 'dark' | 'system';
 const KEY = 'halkon.theme';
 
-const ThemeContext = createContext<{ theme: Theme; resolved: 'light' | 'dark'; toggle: () => void }>({ theme: 'system', resolved: 'light', toggle: () => undefined });
+const ThemeContext = createContext<{ theme: Theme; resolved: 'light' | 'dark'; toggle: () => void; setTheme: (t: Theme) => void }>({ theme: 'system', resolved: 'light', toggle: () => undefined, setTheme: () => undefined });
 
 function read(): Theme {
   try {
@@ -39,7 +39,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const resolved = theme === 'system' ? (systemDark ? 'dark' : 'light') : theme;
   const toggle = useCallback(() => setTheme(resolved === 'dark' ? 'light' : 'dark'), [resolved]);
 
-  return <ThemeContext.Provider value={{ theme, resolved, toggle }}>{children}</ThemeContext.Provider>;
+  return <ThemeContext.Provider value={{ theme, resolved, toggle, setTheme }}>{children}</ThemeContext.Provider>;
 }
 
 export const useTheme = () => useContext(ThemeContext);

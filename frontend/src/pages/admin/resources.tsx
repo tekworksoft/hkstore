@@ -1,3 +1,4 @@
+import { ArrangeButton } from './Arrange';
 import { StatusBadge } from '@/components/ui/Feedback';
 import { countries } from '@/lib/countries';
 import { date, money } from '@/lib/format';
@@ -8,13 +9,15 @@ import { BulkCategories } from './BulkCategories';
 const active = (row: { is_active?: boolean }) => <StatusBadge status={row.is_active ? 'active' : 'draft'} />;
 const countryOptions = () => countries().map((c) => ({ value: c.code, label: c.name }));
 
+const describeCategory = (r: Record<string, any>) => ({ label: String(r.name), sub: `${r.product_count ?? 0} product${r.product_count === 1 ? '' : 's'}${r.is_active === false ? ' · hidden' : ''}` });
+
 export function useCategoryConfig(): ResourceConfig {
   const parents = useOptions('/admin/categories');
   return {
     title: 'Categories',
     singular: 'Category',
     endpoint: 'categories',
-    actions: <BulkCategories />,
+    actions: <><ArrangeButton endpoint="/admin/categories" title="Arrange categories" tree describe={describeCategory} hint="Drag to change the order. Use the right arrow to put a category inside the one above it, and the left arrow to take it out." /><BulkCategories /></>,
     description: 'Organise products into a browsable hierarchy. Subcategories inherit their parent in storefront filters.',
     defaults: { isActive: true, sortOrder: 0 },
     columns: [
@@ -65,17 +68,52 @@ export const collectionConfig: ResourceConfig = {
   ],
 };
 
+function UsageBar({ used, limit }: { used: number; limit: number | null }) {
+  if (!limit) return <span className="small tabular">{used} used</span>;
+  const pct = Math.min(100, Math.round((used / limit) * 100));
+  return (
+    <span className="usage-cell">
+      <span className="small tabular">{used} / {limit}</span>
+      <span className="usage-track" data-full={pct >= 100 || undefined}><span style={{ width: `${pct}%` }} /></span>
+    </span>
+  );
+}
+
+function DiscountSummary({ values: v }: { values: Record<string, any> }) {
+  const code = String(v.code || 'YOURCODE').toUpperCase();
+  const value = Number(v.value) || 0;
+  const what = v.type === 'free_shipping' ? 'free delivery' : v.type === 'fixed' ? `${money(value)} off` : `${value}% off`;
+  const parts = [`Customers who enter ${code} get ${what}`];
+  if (Number(v.minSubtotal) > 0) parts.push(`on orders of ${money(Number(v.minSubtotal))} or more`);
+  const when: string[] = [];
+  if (v.startsAt) when.push(`from ${date(v.startsAt)}`);
+  if (v.endsAt) when.push(`until ${date(v.endsAt)}`);
+  const limits: string[] = [];
+  if (v.usageLimit) limits.push(`It can be used ${v.usageLimit} time${Number(v.usageLimit) === 1 ? '' : 's'} in total`);
+  if (v.perCustomerLimit) limits.push(`${limits.length ? 'and' : 'Each customer can use it'} ${v.perCustomerLimit === 1 || v.perCustomerLimit === '1' ? 'once' : `${v.perCustomerLimit} times`}${limits.length ? ' per customer' : ''}`);
+  return (
+    <>
+      <span className="eyebrow">In plain words</span>
+      <p>
+        {parts.join(' ')}{when.length ? `, ${when.join(' ')}` : ''}.{limits.length ? ` ${limits.join(' ')}.` : ''}
+        {v.isActive === false && <> <strong>It is switched off right now.</strong></>}
+      </p>
+    </>
+  );
+}
+
 export const discountConfig: ResourceConfig = {
   title: 'Discount codes',
   singular: 'Discount',
   endpoint: 'discounts',
   description: 'Codes are validated on the server at cart and checkout. Usage is counted when an order is placed and released if it is cancelled.',
   defaults: { type: 'percentage', value: 10, minSubtotal: 0, isActive: true },
+  formSummary: (v) => <DiscountSummary values={v} />,
   columns: [
     { key: 'code', header: 'Code', primary: true, sortKey: 'code', render: (r) => <span className="mono" style={{ fontWeight: 700 }}>{String(r.code).toUpperCase()}</span> },
     { key: 'type', header: 'Type', render: (r) => (r.type === 'percentage' ? `${r.value}% off` : r.type === 'fixed' ? `${money(r.value)} off` : 'Free shipping') },
     { key: 'min_subtotal', header: 'Minimum', align: 'right', render: (r) => (r.min_subtotal ? money(r.min_subtotal) : '—') },
-    { key: 'usage', header: 'Used', align: 'right', sortKey: 'usage', render: (r) => `${r.usage_count}${r.usage_limit ? ` / ${r.usage_limit}` : ''}` },
+    { key: 'usage', header: 'Used', sortKey: 'usage', render: (r) => <UsageBar used={r.usage_count} limit={r.usage_limit} /> },
     { key: 'window', header: 'Valid', render: (r) => (r.ends_at ? `Until ${date(r.ends_at)}` : r.starts_at ? `From ${date(r.starts_at)}` : 'Always') },
     { key: 'is_active', header: 'Status', render: active },
   ],

@@ -1,5 +1,8 @@
-import { Body, Controller, Get, Header, Param, ParseUUIDPipe, Patch, Post, Query, Res } from '@nestjs/common';
-import { ApiBearerAuth, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
+import { BadRequestException, Body, Controller, Get, Header, Param, ParseUUIDPipe, Patch, Post, Query, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
+import { MAX_UPLOAD_BYTES } from '../media/storage.service';
+import { ApiBearerAuth, ApiConsumes, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Type } from 'class-transformer';
 import { IsBoolean, IsDateString, IsEmail, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUrl, Length, MaxLength, Min } from 'class-validator';
@@ -19,6 +22,7 @@ class AdminOrderQuery extends PageQueryDto {
   @ApiPropertyOptional() @IsOptional() @IsIn(Object.keys(STATUS_FLOW)) status?: string;
   @ApiPropertyOptional() @IsOptional() @IsIn(['unpaid', 'pending', 'paid', 'failed', 'refunded', 'partially_refunded']) paymentStatus?: string;
   @ApiPropertyOptional() @IsOptional() @IsIn(['unfulfilled', 'packed', 'shipped', 'delivered', 'returned']) fulfillmentStatus?: string;
+  @ApiPropertyOptional({ enum: ['to_check'] }) @IsOptional() @IsIn(['to_check']) receipt?: string;
   @ApiPropertyOptional() @IsOptional() @IsDateString() from?: string;
   @ApiPropertyOptional() @IsOptional() @IsDateString() to?: string;
 }
@@ -45,6 +49,21 @@ class NoteDto {
   @ApiPropertyOptional() @IsOptional() @IsBoolean() customerVisible?: boolean;
 }
 
+const RECEIPT_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const receiptUpload = FileInterceptor('file', {
+  storage: memoryStorage(),
+  limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 },
+  fileFilter: (_, file, cb) => cb(RECEIPT_TYPES.includes(file.mimetype) ? null : new BadRequestException('Upload a JPG, PNG or WebP image of your receipt.'), RECEIPT_TYPES.includes(file.mimetype)),
+});
+
+class ReceiptDto {
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(80) reference?: string;
+}
+
+class RejectReceiptDto {
+  @ApiProperty() @IsString() @Length(3, 300) note: string;
+}
+
 class MarkPaidDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(120) reference?: string;
 }
@@ -66,6 +85,15 @@ export class PublicOrdersController {
   @Header('Cache-Control', 'no-store')
   byToken(@CurrentStore() store: StoreContext, @Param('token') token: string) {
     return this.orders.byAccessToken(store.id, token);
+  }
+
+  @Public()
+  @Post('by-token/:token/receipt')
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(receiptUpload)
+  @Throttle({ default: { limit: 6, ttl: 600_000 } })
+  receipt(@CurrentStore() store: StoreContext, @Param('token') token: string, @Body() dto: ReceiptDto, @UploadedFile() file: Express.Multer.File) {
+    return this.orders.submitReceipt(store.id, token, file, dto.reference);
   }
 }
 
@@ -122,6 +150,26 @@ export class AdminOrdersController {
   async ship(@CurrentStore() store: StoreContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ShipDto, @CurrentUser() user: AuthUser) {
     await this.orders.assertInStore(store.id, id);
     await this.orders.ship(id, dto, user.id);
+    return this.orders.detail(store.id, id);
+  }
+
+  @Get(':id/receipt')
+  async receiptImage(@CurrentStore() store: StoreContext, @Param('id', ParseUUIDPipe) id: string, @Res() res: Response) {
+    const data = await this.orders.receiptImage(store.id, id);
+    res.setHeader('content-type', 'image/webp');
+    res.setHeader('cache-control', 'private, max-age=300');
+    res.send(data);
+  }
+
+  @Post(':id/receipt/approve')
+  async approveReceipt(@CurrentStore() store: StoreContext, @Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser) {
+    await this.orders.approveReceipt(store.id, id, user.id);
+    return this.orders.detail(store.id, id);
+  }
+
+  @Post(':id/receipt/reject')
+  async rejectReceipt(@CurrentStore() store: StoreContext, @Param('id', ParseUUIDPipe) id: string, @Body() dto: RejectReceiptDto, @CurrentUser() user: AuthUser) {
+    await this.orders.rejectReceipt(store.id, id, user.id, dto.note);
     return this.orders.detail(store.id, id);
   }
 

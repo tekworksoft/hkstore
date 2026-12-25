@@ -4,11 +4,11 @@ import { Link } from 'react-router';
 import { Button } from '@/components/ui/Button';
 import { DataTable } from '@/components/ui/DataTable';
 import { Checkbox, TextArea, TextField } from '@/components/ui/Field';
-import { EmptyState, PageLoader, useToast } from '@/components/ui/Feedback';
+import { EmptyState, PageLoader, Skeleton, useToast } from '@/components/ui/Feedback';
 import { Icon } from '@/components/ui/Icon';
 import { Modal } from '@/components/ui/Overlay';
 import { api } from '@/lib/api';
-import { dateTime } from '@/lib/format';
+import { date, dateTime } from '@/lib/format';
 import { Page } from '@/lib/types';
 import { AdminPageHead, FilterSelect, SearchInput, useListParams } from '@/pages/admin/shared';
 import { ServiceCatalogue, ServicePackage } from '@/pages/shared/Services';
@@ -17,7 +17,7 @@ const STATUSES = [
   { value: 'new', label: 'New' },
   { value: 'contacted', label: 'Contacted' },
   { value: 'in_progress', label: 'Working on it' },
-  { value: 'active', label: 'Active (monthly)' },
+  { value: 'active', label: 'Active monthly' },
   { value: 'done', label: 'Done' },
   { value: 'cancelled', label: 'Cancelled' },
 ];
@@ -44,11 +44,74 @@ function waLink(phone: string) {
   return `https://wa.me/${digits}`;
 }
 
+const BOARD = [
+  { status: 'new', label: 'New', hint: 'Reply within a day' },
+  { status: 'contacted', label: 'Talking', hint: 'Agreeing on the work' },
+  { status: 'in_progress', label: 'Working on it', hint: 'Setting up the store' },
+  { status: 'active', label: 'Active monthly', hint: 'You run their store' },
+  { status: 'done', label: 'Done', hint: 'Finished' },
+];
+
+function ServiceBoard({ rows, loading, onOpen, onMove }: { rows?: RequestRow[]; loading: boolean; onOpen: (r: RequestRow) => void; onMove: (id: string, status: string) => void }) {
+  const [local, setLocal] = useState<Record<string, string>>({});
+  const [over, setOver] = useState<string | null>(null);
+  const statusOf = (r: RequestRow) => local[r.id] ?? r.status;
+  const move = (id: string, status: string) => {
+    setLocal((m) => ({ ...m, [id]: status }));
+    onMove(id, status);
+  };
+  if (loading && !rows) return <div className="svc-board">{BOARD.map((c) => <div key={c.status} className="svc-col"><Skeleton height={120} radius={12} /></div>)}</div>;
+  const cancelled = (rows ?? []).filter((r) => statusOf(r) === 'cancelled').length;
+  return (
+    <>
+      <div className="svc-board">
+        {BOARD.map((col) => {
+          const cards = (rows ?? []).filter((r) => statusOf(r) === col.status);
+          return (
+            <section
+              key={col.status}
+              className="svc-col"
+              data-over={over === col.status || undefined}
+              aria-label={`${col.label}: ${cards.length}`}
+              onDragOver={(e) => { e.preventDefault(); setOver(col.status); }}
+              onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(null); }}
+              onDrop={(e) => { e.preventDefault(); setOver(null); const id = e.dataTransfer.getData('text/plain'); if (id) move(id, col.status); }}
+            >
+              <header className={`svc-col-head is-${col.status}`}><strong>{col.label}</strong><span className="count-pill">{cards.length}</span></header>
+              <p className="tiny muted svc-col-hint">{col.hint}</p>
+              <div className="svc-cards">
+                {cards.map((r) => (
+                  <article key={r.id} className="svc-tile" draggable onDragStart={(e) => { e.dataTransfer.setData('text/plain', r.id); e.dataTransfer.effectAllowed = 'move'; }}>
+                    <button type="button" className="svc-tile-main" onClick={() => onOpen(r)}>
+                      <strong>{r.contact_name}</strong>
+                      <span className="small">{r.package_name}</span>
+                      <span className="tiny muted">{r.store_name ?? r.store_link ?? 'No store yet'} · {date(r.created_at)}</span>
+                    </button>
+                    <div className="svc-tile-foot">
+                      <a className="btn btn-ghost btn-sm" href={waLink(r.phone)} target="_blank" rel="noreferrer" aria-label={`WhatsApp ${r.contact_name}`}><Icon name="message" size={14} /></a>
+                      <select className="select select-sm" value={statusOf(r)} aria-label={`Move ${r.contact_name}`} onChange={(e) => move(r.id, e.target.value)}>
+                        {STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                      </select>
+                    </div>
+                  </article>
+                ))}
+                {!cards.length && <p className="tiny muted svc-empty">Drop a request here</p>}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+      {cancelled > 0 && <p className="tiny muted" style={{ marginTop: 8 }}>{cancelled} cancelled request{cancelled === 1 ? '' : 's'} hidden. Switch to List to see them.</p>}
+    </>
+  );
+}
+
 function Requests() {
   const list = useListParams();
   const queryClient = useQueryClient();
   const toast = useToast();
-  const params = { pageSize: '25', ...list.query };
+  const [view, setView] = useState<'board' | 'list'>(() => (localStorage.getItem('hk.svcView') === 'list' ? 'list' : 'board'));
+  const params = view === 'board' ? { pageSize: '100', q: list.query.q } : { pageSize: '25', ...list.query };
   const { data, isPending } = useQuery({ queryKey: ['platform', 'service-requests', params], queryFn: () => api<Page<RequestRow>>('/platform/admin/service-requests', { query: params }), placeholderData: keepPreviousData, refetchInterval: 30_000 });
   const [open, setOpen] = useState<RequestRow | null>(null);
   const [notes, setNotes] = useState('');
@@ -64,9 +127,16 @@ function Requests() {
     <>
       <div className="admin-toolbar">
         <SearchInput value={list.get('q')} onChange={(q) => list.set({ q })} placeholder="Name, phone, email, service or store" />
-        <FilterSelect label="Status" value={list.get('status')} options={STATUSES} onChange={(status) => list.set({ status })} />
+        {view === 'list' && <FilterSelect label="Status" value={list.get('status')} options={STATUSES} onChange={(status) => list.set({ status })} />}
+        <div className="seg" role="group" aria-label="View" style={{ marginLeft: 'auto' }}>
+          {(['board', 'list'] as const).map((v) => (
+            <button key={v} type="button" aria-pressed={view === v} onClick={() => { setView(v); localStorage.setItem('hk.svcView', v); }}>{v === 'board' ? 'Board' : 'List'}</button>
+          ))}
+        </div>
       </div>
-      <DataTable
+      {view === 'board' ? (
+        <ServiceBoard rows={data?.items} loading={isPending} onOpen={(r) => { setOpen(r); setNotes(r.notes ?? ''); }} onMove={(id, status) => update.mutate({ id, status })} />
+      ) : <DataTable
         id="service-requests"
         pageInfo={data}
         list={list}
@@ -90,7 +160,7 @@ function Requests() {
           { key: 'actions', header: '', align: 'right', render: (r) => <a className="btn btn-sm btn-outline" href={waLink(r.phone)} target="_blank" rel="noreferrer"><Icon name="message" size={14} />WhatsApp</a> },
         ]}
         empty={<EmptyState icon="inbox" title="No requests yet">When someone asks you to set up or run their store, it appears here and you get an email.</EmptyState>}
-      />
+      />}
       <Modal open={Boolean(open)} onClose={() => setOpen(null)} title={open?.package_name ?? ''} width={560} footer={open && <Button onClick={() => update.mutate({ id: open.id, notes }, { onSuccess: () => setOpen(null) })} loading={update.isPending}>Save notes</Button>}>
         {open && (
           <div className="stack">
