@@ -342,7 +342,7 @@ export function Landing() {
             <h2 className="h2">{brand.pricingTitle}</h2>
             {brand.pricingText && <p className="muted">{brand.pricingText}</p>}
           </div>
-          {info.isPending ? <PageLoader /> : <PlanCards plans={info.data?.plans ?? []} action={(p) => <ButtonLink to={`/start?plan=${p.id}`} block variant={p.sort === 1 ? 'accent' : 'primary'}>{session ? 'Create store' : 'Get started'}</ButtonLink>} />}
+          {info.isPending ? <PageLoader /> : info.isError ? <PlansError retry={() => info.refetch()} /> : <PlanCards plans={info.data?.plans ?? []} action={(p) => <ButtonLink to={`/start?plan=${p.id}`} block variant={p.sort === 1 ? 'accent' : 'primary'}>{session ? 'Create store' : 'Get started'}</ButtonLink>} />}
         </section>
           );
           case 'services': return <ServicesSection key="services" />;
@@ -372,6 +372,17 @@ const FAQ = [
   ['What happens if I do not renew?', 'Your store closes to shoppers, but your products and orders stay saved. Renew and it opens again.'],
 ];
 
+function PlansError({ retry }: { retry: () => void }) {
+  return (
+    <Alert kind="warning">
+      <span className="cluster" style={{ justifyContent: 'space-between', width: '100%' }}>
+        <span>We could not load the plans. Check your internet connection and try again.</span>
+        <Button size="sm" variant="outline" icon="refresh" onClick={retry}>Try again</Button>
+      </span>
+    </Alert>
+  );
+}
+
 export function PricingPage() {
   const info = usePlatformInfo();
   const { session } = useAuth();
@@ -395,7 +406,7 @@ export function PricingPage() {
           <h1 className="h1">Simple prices. Start free.</h1>
           <p className="muted">No card needed to start. Pay by bank transfer, Easypaisa or JazzCash when you are ready.</p>
         </div>
-        {info.isPending ? <PageLoader /> : <PlanCards plans={plans} action={(p) => <ButtonLink to={`/start?plan=${p.id}`} block variant={p.sort === 1 ? 'accent' : 'primary'}>{session ? 'Create store' : 'Get started'}</ButtonLink>} />}
+        {info.isPending ? <PageLoader /> : info.isError ? <PlansError retry={() => info.refetch()} /> : <PlanCards plans={plans} action={(p) => <ButtonLink to={`/start?plan=${p.id}`} block variant={p.sort === 1 ? 'accent' : 'primary'}>{session ? 'Create store' : 'Get started'}</ButtonLink>} />}
       </section>
       {table.length > 1 && (
         <section className="container-wide section">
@@ -580,7 +591,7 @@ export function StartStore() {
           </div>
           <h2 className="h3">Choose a plan</h2>
           {allowance.data && !allowance.data.trialAvailable && <p className="small muted">You have already used your free trial, so only paid plans are shown.</p>}
-          {info.data && <PlanCards plans={plans} selected={planId} onSelect={setPlanId} />}
+          {info.isPending ? <PageLoader /> : info.isError ? <PlansError retry={() => info.refetch()} /> : <PlanCards plans={plans} selected={planId} onSelect={setPlanId} />}
         </div>
         <aside className="card pf-card-pad pf-summary stack">
           <h2 className="h4">Summary</h2>
