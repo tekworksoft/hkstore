@@ -4,7 +4,7 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, 
 import { api, cartToken, setTokenGetter } from '@/lib/api';
 import { authConfigured, getSupabase, requireSupabase } from '@/lib/supabase';
 import { Profile } from '@/lib/types';
-import { isPlatform, storeKey, useActiveStore } from '@/lib/tenant';
+import { isPlatform, STORE_BASE, storeKey, useActiveStore } from '@/lib/tenant';
 
 interface AuthContextValue {
   session: Session | null;
@@ -85,7 +85,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await mergeCart();
   }, [mergeCart]);
 
-  const redirectFor = (next?: string) => `${window.location.origin}/auth/confirm?next=${encodeURIComponent(next && next.startsWith('/') && !next.startsWith('//') ? next : isPlatform ? '/stores' : '/account')}`;
+  const redirectFor = (next?: string) => `${window.location.origin}${STORE_BASE}/auth/confirm?next=${encodeURIComponent(next && next.startsWith('/') && !next.startsWith('//') ? next : isPlatform ? '/stores' : '/account')}`;
 
   const signUp = useCallback(async (email: string, password: string, fullName: string, next?: string) => {
     const { data, error } = await (await requireSupabase()).auth.signUp({
@@ -111,7 +111,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [queryClient]);
 
   const sendPasswordReset = useCallback(async (email: string) => {
-    const { error } = await (await requireSupabase()).auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/reset-password?via=email` });
+    const { error } = await (await requireSupabase()).auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}${STORE_BASE}/reset-password?via=email` });
     if (error) throw new Error(error.message);
   }, []);
 

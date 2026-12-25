@@ -14,13 +14,13 @@ services:
       - key: PORT
         value: 4000
       - key: SITE_URL
-        value: https://storekholo.pk
+        value: https://storekholo.pages.dev
       - key: API_URL
-        value: https://api.storekholo.pk
+        value: https://storekholo-api.onrender.com
       - key: ADMIN_URL
-        value: https://storekholo.pk/admin
+        value: https://storekholo.pages.dev/admin
       - key: CORS_ORIGINS
-        value: https://storekholo.pk,https://www.storekholo.pk,https://*.storekholo.pk
+        value: https://storekholo.pages.dev
       - key: TRUST_PROXY
         value: "true"
       - key: DATABASE_SSL
@@ -30,9 +30,9 @@ services:
       - key: STORE_CURRENCY
         value: PKR
       - key: PLATFORM_ROOT_DOMAIN
-        value: storekholo.pk
-      - key: BREVO_SENDER_EMAIL
-        value: orders@mail.storekholo.pk
+        value: storekholo.pages.dev
+      - key: STORE_URL_TEMPLATE
+        value: https://storekholo.pages.dev/s/{slug}
       - key: BREVO_SENDER_NAME
         value: StoreKholo
       - key: BREVO_DAILY_LIMIT
@@ -52,6 +52,8 @@ services:
       - key: SUPABASE_JWT_SECRET
         sync: false
       - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_SENDER_EMAIL
         sync: false
       - key: ADMIN_NOTIFICATION_EMAIL
         sync: false

@@ -55,7 +55,7 @@ export function DomainsAdminPage() {
         <div className="card dom-step">
           <span className="dom-num">1</span>
           <strong>Free address, automatic</strong>
-          <p className="small muted">Every new store opens at <span className="mono">{setup.freeAddress.replace(/^https?:\/\//, '')}</span>. Nothing to do: the <span className="mono">*.{setup.rootDomain}</span> wildcard record covers all stores.</p>
+          <p className="small muted">Every new store opens at <span className="mono">{setup.freeAddress.replace(/^https?:\/\//, '')}</span>. {setup.freeAddress.includes('/s/') ? 'Nothing to do. Stores use a path address until the platform has its own domain; then set STORE_URL_TEMPLATE to https://{slug}.yourdomain and every link moves over.' : <>Nothing to do: the <span className="mono">*.{setup.rootDomain}</span> wildcard record covers all stores.</>}</p>
         </div>
         <div className="card dom-step">
           <span className="dom-num">2</span>

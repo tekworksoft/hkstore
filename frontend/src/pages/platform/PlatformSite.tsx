@@ -10,7 +10,7 @@ import { Alert, EmptyState, PageLoader, StatusBadge } from '@/components/ui/Feed
 import { Icon, IconName } from '@/components/ui/Icon';
 import { api } from '@/lib/api';
 import { date, isYearly, money, period, planBaseName, yearlySaving } from '@/lib/format';
-import { ROOT_DOMAIN } from '@/lib/tenant';
+import { storeAddressLabel } from '@/lib/tenant';
 import { usePlatformBrand, usePlatformInfo } from '@/providers/PlatformBrand';
 import { OwnedStore, Plan } from '@/lib/types';
 import { useAuth } from '@/providers/AuthProvider';
@@ -21,7 +21,7 @@ import { ServiceCards, ServicePackage, ServiceRequestModal, useServiceCatalogue 
 
 export { usePlatformInfo } from '@/providers/PlatformBrand';
 
-const storeAddress = (slug: string) => `${slug || 'your-store'}.${ROOT_DOMAIN}`;
+const storeAddress = (slug: string) => storeAddressLabel(slug);
 
 export function slugify(text: string) {
   return text.toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/[\s_]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
@@ -408,7 +408,7 @@ export function PlanCards({ plans, action, selected, onSelect }: { plans: Plan[]
               <div className="pf-price">{Number(plan.price) === 0 ? 'Free' : money(plan.price, plan.currency)}<small> {Number(plan.price) === 0 ? `for ${period(plan.duration_days)}` : `/ ${period(plan.duration_days)}`}</small></div>
               {saving && <p className="pf-saving">{money(saving.perMonth, plan.currency)} a month · you save {money(saving.saving, plan.currency)}</p>}
               <ul className="pf-plan-list">
-                {(plan.features?.length ? plan.features : [plan.max_products ? `Up to ${plan.max_products} products` : 'Unlimited products', plan.custom_domain ? 'Connect your own domain' : `Free ${ROOT_DOMAIN} address`]).map((f) => <li key={f}><Icon name="check" size={16} />{f}</li>)}
+                {(plan.features?.length ? plan.features : [plan.max_products ? `Up to ${plan.max_products} products` : 'Unlimited products', plan.custom_domain ? 'Connect your own domain' : 'Free store address']).map((f) => <li key={f}><Icon name="check" size={16} />{f}</li>)}
               </ul>
               {action?.({ ...plan, sort: i })}
             </div>

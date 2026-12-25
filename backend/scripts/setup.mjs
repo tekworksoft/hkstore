@@ -251,10 +251,13 @@ async function main() {
   let root = 'localhost';
   let site = 'http://localhost:5173';
   let api = 'http://localhost:4000';
+  let pathStores = false;
   if (live) {
-    root = await ask('Your main domain', backend.PLATFORM_ROOT_DOMAIN && backend.PLATFORM_ROOT_DOMAIN !== 'localhost' ? backend.PLATFORM_ROOT_DOMAIN : 'storekholo.pk');
+    console.log(c.dim('No domain yet? Type your Cloudflare Pages address, for example storekholo.pages.dev. Stores then open at storekholo.pages.dev/s/storename.'));
+    root = (await ask('Your main domain', backend.PLATFORM_ROOT_DOMAIN && backend.PLATFORM_ROOT_DOMAIN !== 'localhost' ? backend.PLATFORM_ROOT_DOMAIN : 'storekholo.pages.dev')).replace(/^https?:\/\//, '').replace(/\/.*$/, '');
     site = `https://${root}`;
-    api = await ask('API address', backend.API_URL && !backend.API_URL.includes('localhost') ? backend.API_URL : `https://api.${root}`);
+    pathStores = /\.(pages|workers)\.dev$|\.onrender\.com$/.test(root);
+    api = await ask('API address', backend.API_URL && !backend.API_URL.includes('localhost') ? backend.API_URL : pathStores ? 'https://storekholo-api.onrender.com' : `https://api.${root}`);
   }
 
   console.log(`\n${c.bold('4. Emails (optional)')}`);
@@ -268,13 +271,13 @@ async function main() {
     SITE_URL: site,
     API_URL: api,
     ADMIN_URL: `${site}/admin`,
-    CORS_ORIGINS: live ? `${site},https://*.${root}` : 'http://localhost:5173,http://*.localhost:5173',
+    CORS_ORIGINS: live ? (pathStores ? site : `${site},https://*.${root}`) : 'http://localhost:5173,http://*.localhost:5173',
     DATABASE_URL: dbUrl,
     DATABASE_SSL: /localhost|127\.0\.0\.1/.test(dbUrl) ? 'false' : 'true',
     SUPABASE_URL: supabaseUrl,
     SUPABASE_SERVICE_ROLE_KEY: service,
     PLATFORM_ROOT_DOMAIN: root,
-    STORE_URL_TEMPLATE: live ? '' : 'http://{slug}.localhost:5173',
+    STORE_URL_TEMPLATE: live ? (pathStores ? `${site}/s/{slug}` : '') : 'http://{slug}.localhost:5173',
     BREVO_API_KEY: brevo,
     BREVO_SENDER_EMAIL: sender,
     ...(adminEmail ? { ADMIN_NOTIFICATION_EMAIL: adminEmail } : {}),
@@ -287,7 +290,7 @@ async function main() {
     VITE_SUPABASE_ANON_KEY: anon,
     VITE_PLATFORM_URL: site,
     VITE_PLATFORM_ROOT_DOMAIN: root,
-    VITE_STORE_URL_TEMPLATE: live ? `https://{slug}.${root}` : 'http://{slug}.localhost:5173',
+    VITE_STORE_URL_TEMPLATE: live ? (pathStores ? `${site}/s/{slug}` : `https://{slug}.${root}`) : 'http://{slug}.localhost:5173',
   }, join(ROOT, 'frontend', '.env.example'));
   console.log(c.green('\n  Saved backend/.env and frontend/.env.local'));
 
@@ -309,7 +312,7 @@ async function main() {
 
   if (token && ref) {
     console.log(`\n${c.bold('Sign-in settings')}`);
-    const allow = live ? [`${site}/**`, `https://*.${root}/**`, `https://www.${root}/**`] : ['http://localhost:5173/**', 'http://*.localhost:5173/**'];
+    const allow = live ? (pathStores ? [`${site}/**`] : [`${site}/**`, `https://*.${root}/**`, `https://www.${root}/**`]) : ['http://localhost:5173/**', 'http://*.localhost:5173/**'];
     try {
       await supabaseApi(token, `/projects/${ref}/config/auth`, {
         method: 'PATCH',

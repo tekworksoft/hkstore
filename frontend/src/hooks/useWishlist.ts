@@ -1,3 +1,4 @@
+import { appPath } from '@/lib/tenant';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { api } from '@/lib/api';
@@ -32,7 +33,7 @@ export function useWishlist() {
 
   const toggle = (productId: string) => {
     if (!session) {
-      navigate(`/login?next=${encodeURIComponent(window.location.pathname)}`);
+      navigate(`/login?next=${encodeURIComponent(appPath())}`);
       return;
     }
     mutation.mutate({ productId, add: !ids.has(productId) });

@@ -271,6 +271,7 @@ export function Domain() {
   }, [data?.custom_domain, data?.domain_status, isAdmin]);
   if (isPending || !data) return <PageLoader />;
   const free = data.defaultUrl.replace(/^https?:\/\//, '');
+  const ownReady = !/\/s\/[^/]+\/?$/.test(data.defaultUrl);
   const stage = !data.custom_domain ? 0 : data.domain_status === 'active' ? 3 : data.domain_status === 'verified' ? 2 : 1;
   const apex = data.custom_domain ? data.custom_domain.split('.').length === 2 || /\.(com|net|org)\.pk$/.test(data.custom_domain) && data.custom_domain.split('.').length === 3 : false;
   return (
@@ -300,7 +301,15 @@ export function Domain() {
           {data.custom_domain && <span className={`dom-badge ${stage === 3 ? 'is-ok' : 'is-wait'}`}>{stage === 3 ? 'Live' : stage === 2 ? 'Securing' : 'Waiting for record'}</span>}
         </div>
 
-        {!data.allowed ? (
+        {!ownReady ? (
+          <div className="dom-upgrade">
+            <Icon name="globe" size={22} />
+            <div>
+              <strong>Own domains are coming soon.</strong>
+              <p className="small muted">For now every store opens at its free address above. You will be able to connect your own name here soon; your free link will keep working.</p>
+            </div>
+          </div>
+        ) : !data.allowed ? (
           <div className="dom-upgrade">
             <Icon name="globe" size={22} />
             <div>

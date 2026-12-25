@@ -43,7 +43,14 @@ function readPreview() {
 }
 
 const hostname = typeof window === 'undefined' ? 'localhost' : window.location.hostname.toLowerCase();
-const previewSlug = readPreview();
+const pathSlug = typeof window === 'undefined' ? null : /^\/s\/([a-z0-9-]{3,40})(?:\/|$)/.exec(window.location.pathname)?.[1] ?? null;
+const previewSlug = pathSlug ?? readPreview();
+
+export const STORE_BASE = pathSlug ? `/s/${pathSlug}` : '';
+
+export function appPath(pathname = typeof window === 'undefined' ? '/' : window.location.pathname) {
+  return STORE_BASE && pathname.startsWith(STORE_BASE) ? pathname.slice(STORE_BASE.length) || '/' : pathname;
+}
 
 export const tenant = {
   mode: (previewSlug || !platformHosts.has(hostname) ? 'store' : 'platform') as 'store' | 'platform',
@@ -93,6 +100,10 @@ export function exitPreview() {
 
 export function useActiveStore() {
   return useSyncExternalStore(activeStore.subscribe, activeStore.get, () => null);
+}
+
+export function storeAddressLabel(slug: string) {
+  return storefrontUrl(slug || 'your-store').replace(/^https?:\/\//, '');
 }
 
 export function storefrontUrl(slug: string) {
