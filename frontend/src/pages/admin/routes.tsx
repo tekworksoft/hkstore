@@ -30,7 +30,7 @@ const Orders = named(sales, 'Orders');
 const OrderDetail = named(sales, 'OrderDetail');
 const Customers = named(sales, 'Customers');
 const CustomerDetail = named(sales, 'CustomerDetail');
-const Support = named(sales, 'Support');
+const Support = named(() => import('./Inbox'), 'Support');
 const Settings = named(store, 'Settings');
 const EmailTemplates = named(store, 'EmailTemplates');
 const AuditLog = named(store, 'AuditLog');

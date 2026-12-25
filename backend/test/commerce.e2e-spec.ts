@@ -313,6 +313,14 @@ describe('Commerce flow (e2e)', () => {
     const category = await http.post('/admin/categories').set(auth(adminToken)).send({ name: 'Footwear' }).expect(201);
     expect(category.body.slug).toBe('footwear');
     await http.post('/admin/categories').set(auth(adminToken)).send({ name: 'Footwear' }).expect(409);
+    const child = await http.post('/admin/categories').set(auth(adminToken)).send({ name: 'Sandals' }).expect(201);
+    const moved = await http.post('/admin/categories/reorder').set(auth(adminToken)).send({ items: [{ id: category.body.id, sortOrder: 0, parentId: null }, { id: child.body.id, sortOrder: 0, parentId: category.body.id }] }).expect(200);
+    expect(moved.body.updated).toBe(2);
+    expect((await http.get(`/admin/categories/${child.body.id}`).set(auth(adminToken)).expect(200)).body.parent_id).toBe(category.body.id);
+    await http.post('/admin/categories/reorder').set(auth(adminToken)).send({ items: [{ id: category.body.id, sortOrder: 0, parentId: child.body.id }] }).expect(400);
+    await http.post('/admin/categories/reorder').set(auth(adminToken)).send({ items: [{ id: category.body.id, sortOrder: 0, parentId: category.body.id }] }).expect(400);
+    await http.post('/admin/categories/reorder').set(auth(adminToken)).send({ items: [{ id: '00000000-0000-4000-8000-000000000000', sortOrder: 0 }] }).expect(400);
+    await http.post('/admin/discounts/reorder').set(auth(adminToken)).send({ items: [{ id: category.body.id, sortOrder: 0 }] }).expect(400);
 
     const created = await http.post('/admin/products').set(auth(adminToken)).send({
       title: 'Suede Chukka Boot', price: 210, status: 'active', categoryId: category.body.id, optionNames: ['Size'],
@@ -381,5 +389,13 @@ describe('Commerce flow (e2e)', () => {
     const reply = await http.post(`/admin/support/${ticket.body.id}/reply`).set(auth(adminToken)).send({ message: 'We recommend your usual size.' }).expect(201);
     expect(reply.body.messages).toHaveLength(2);
     expect(reply.body.status).toBe('pending');
+    expect(reply.body.customer).toEqual(expect.objectContaining({ order_count: expect.any(Number) }));
+    expect(Array.isArray(reply.body.orders)).toBe(true);
+    const inbox = await http.get('/admin/support?status=pending').set(auth(adminToken)).expect(200);
+    const row = inbox.body.items.find((t: any) => t.id === ticket.body.id);
+    expect(row).toMatchObject({ last_message: 'We recommend your usual size.', last_from_staff: true });
+    await http.put('/admin/settings/quick_replies').set(auth(adminToken)).send({ value: { items: [{ id: 'q1', title: 'Delivery time', body: 'Delivery takes 2 to 4 working days.' }] }, isPublic: false }).expect(200);
+    const boot = await http.get('/store/bootstrap').expect(200);
+    expect(JSON.stringify(boot.body)).not.toContain('Delivery takes 2 to 4');
   });
 });

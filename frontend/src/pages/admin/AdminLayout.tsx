@@ -32,7 +32,7 @@ const NAV: { label: string; items: NavItem[] }[] = [
       { to: '/admin/orders', label: 'Orders', icon: 'box' },
       { to: '/admin/customers', label: 'Customers', icon: 'users' },
       { to: '/admin/customer-groups', label: 'Customer groups', icon: 'layers' },
-      { to: '/admin/support', label: 'Support', icon: 'message' },
+      { to: '/admin/support', label: 'Messages', icon: 'message' },
     ],
   },
   {

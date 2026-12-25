@@ -25,6 +25,7 @@ Object.assign(process.env, {
 });
 
 import { PlatformService } from '../src/modules/platform/platform.service';
+import { CatalogService } from '../src/modules/catalog/catalog.service';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap';
 import { DatabaseService } from '../src/common/database/database.service';
@@ -295,6 +296,12 @@ describe('Multi-store platform (e2e)', () => {
     expect(plans.body.items.length).toBe(7);
     const trial = await http.post('/platform/plans').set(auth(superToken)).send({ name: 'Weekly', price: 0, durationDays: 14 }).expect(201);
     await http.post('/platform/plans').set(auth(ownerToken)).send({ name: 'Hack', price: 0 }).expect(403);
+    const order = plans.body.items.map((p: any, i: number) => ({ id: p.id, sortOrder: plans.body.items.length - i }));
+    await http.post('/platform/plans/reorder').set(auth(ownerToken)).send({ items: order }).expect(403);
+    await http.post('/platform/plans/reorder').set(auth(superToken)).send({ items: order }).expect(200);
+    const reordered = await http.get('/platform/plans?pageSize=100').set(auth(superToken)).expect(200);
+    const ids = reordered.body.items.map((p: any) => p.id);
+    expect(ids.indexOf(order[order.length - 1].id)).toBeLessThan(ids.indexOf(order[0].id));
     const edited = await http.patch(`/platform/plans/${trial.body.id}`).set(auth(superToken))
       .send({ name: 'Weekly', description: null, price: 0, currency: 'PKR', durationDays: 7, maxProducts: null, maxStaff: null, customDomain: false, features: ['7 days'], isActive: true, sortOrder: 0 })
       .expect(200);
@@ -429,7 +436,12 @@ describe('Multi-store platform (e2e)', () => {
 
   it('adds products with image links, edits price and stock quickly and applies the bakery kit', async () => {
     const as = (req: any) => req.set(auth(ownerToken)).set('x-store-slug', 'ali-fashion');
-    const created = await as(http.post('/admin/products')).send({ title: 'Linked Image Tea', price: 500, status: 'active', imageUrls: ['https://cdn.example.com/tea.jpg', 'https://cdn.example.com/tea-2.webp'], variants: [{ sku: 'TEA-LINK-1', stock: 4 }] }).expect(201);
+    const created = await as(http.post('/admin/products')).send({ title: 'Linked Image Tea', price: 500, status: 'active', imageUrls: ['https://cdn.example.com/tea.jpg', 'https://cdn.example.com/tea-2.webp'], variants: [{ sku: 'TEA-LINK-1', stock: 4, costPrice: 320 }] }).expect(201);
+    expect(Number(created.body.variants[0].cost_price)).toBe(320);
+    const publicView = await app.get(CatalogService).productBySlug(created.body.store_id, created.body.slug, true);
+    expect(publicView.variants[0].sku).toBe('TEA-LINK-1');
+    expect(JSON.stringify(publicView)).not.toContain('cost_price');
+    await as(http.post('/admin/products')).send({ title: 'Negative cost', price: 1, variants: [{ sku: 'NEG-COST-1', costPrice: -5 }] }).expect(400);
     expect(created.body.images.map((i: any) => i.url)).toEqual(['https://cdn.example.com/tea.jpg', 'https://cdn.example.com/tea-2.webp']);
     await as(http.post('/admin/products')).send({ title: 'Bad Link', price: 1, imageUrls: ['http://insecure.example.com/a.jpg'] }).expect(400);
     const added = await as(http.post(`/admin/products/${created.body.id}/images/url`)).send({ url: 'https://cdn.example.com/tea-3.png' }).expect(201);

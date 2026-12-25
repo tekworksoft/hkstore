@@ -12,6 +12,7 @@ import { Icon, IconName } from '@/components/ui/Icon';
 import { ConfirmDialog, Modal } from '@/components/ui/Overlay';
 import { PrivateImage } from '@/components/ui/PrivateImage';
 import { Dropdown } from '@/components/ui/Menu';
+import { ArrangeButton } from '@/pages/admin/Arrange';
 import { api } from '@/lib/api';
 import { date, dateTime, money, number } from '@/lib/format';
 import { activeStore } from '@/lib/tenant';
@@ -625,12 +626,15 @@ function StoreLimitInput({ user }: { user: { id: string; max_stores: number | nu
   return <input className="input input-sm store-limit" type="number" min={0} max={100} placeholder="Default" aria-label="Store limit" value={value} onChange={(e) => setValue(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} />;
 }
 
+const describePlan = (r: Record<string, any>) => ({ label: String(r.name), sub: `${money(r.price, r.currency)} · ${r.duration_days} days${r.is_active === false ? ' · hidden' : ''}` });
+
 const planConfig: ResourceConfig = {
   intro: <PlanLimits />,
   title: 'Plans',
   singular: 'Plan',
   endpoint: 'plans',
   base: 'platform',
+  actions: <ArrangeButton endpoint="/platform/plans" title="Arrange plans" describe={describePlan} hint="Plans appear on the pricing page in this order." />,
   description: 'What store owners can buy. Price changes apply to the next payment.',
   columns: [
     { key: 'name', header: 'Plan', primary: true, sortKey: 'name', render: (r) => <strong>{r.name}</strong> },

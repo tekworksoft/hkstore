@@ -239,6 +239,7 @@ interface VariantForm {
   options: Record<string, string>;
   price: number | null;
   compareAtPrice: number | null;
+  costPrice?: number | null;
   stock: number;
   lowStockThreshold: number;
   isActive: boolean;
@@ -266,6 +267,43 @@ const SEO_FIELDS: FieldDef[] = [
   { name: 'seoTitle', label: 'SEO title', hint: 'Up to 70 characters.' },
   { name: 'seoDescription', label: 'SEO description', type: 'textarea' },
 ];
+
+function ProfitCard({ price, variants, onCost }: { price: number; variants: VariantForm[]; onCost: (cost: number | null) => void }) {
+  const costs = variants.map((v) => v.costPrice).filter((c): c is number => c !== null && c !== undefined);
+  const same = costs.length === variants.length && costs.every((c) => c === costs[0]);
+  const shared = same ? costs[0]! : costs.length === 0 ? null : undefined;
+  const rows = variants
+    .filter((v) => v.costPrice !== null && v.costPrice !== undefined)
+    .map((v) => {
+      const sell = v.price ?? price;
+      const profit = sell - (v.costPrice as number);
+      return { sell, profit, margin: sell > 0 ? Math.round((profit / sell) * 100) : null };
+    });
+  const low = rows.length ? rows.reduce((a, b) => (b.profit < a.profit ? b : a)) : null;
+  const high = rows.length ? rows.reduce((a, b) => (b.profit > a.profit ? b : a)) : null;
+  const tone = low && low.profit < 0 ? 'loss' : low && low.margin !== null && low.margin < 15 ? 'thin' : 'ok';
+  return (
+    <div className="card profit-card">
+      <div className="spread"><h2 className="card-title" style={{ margin: 0 }}>Cost and profit</h2><span className="badge"><Icon name="lock" size={12} />Only you see this</span></div>
+      <div className="profit-grid">
+        {shared === undefined ? (
+          <p className="small muted">Each variant has its own cost. Edit them in the variants table below.</p>
+        ) : (
+          <TextField label="Cost per item" type="number" min={0} step={0.01} placeholder="What you pay for one" value={shared ?? ''} onChange={(e) => onCost(e.target.value === '' ? null : Number(e.target.value))} hint={variants.length > 1 ? 'Applies to every variant. Set different costs in the table below.' : undefined} />
+        )}
+        <div className="profit-out" data-tone={rows.length ? tone : undefined}>
+          {rows.length && low && high ? (
+            <>
+              <span className="tiny muted">Profit per sale</span>
+              <strong>{low.profit === high.profit ? money(low.profit) : `${money(low.profit)} – ${money(high.profit)}`}</strong>
+              <span className="small">{low.margin === null ? '' : low.margin === high.margin ? `${low.margin}% margin` : `${low.margin}% – ${high!.margin}% margin`}{tone === 'loss' ? ' · you lose money at this price' : tone === 'thin' ? ' · thin margin' : ''}</span>
+            </>
+          ) : <span className="small muted">Add what one item costs you to see your profit on each sale.</span>}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function GooglePreview({ values }: { values: Record<string, any> }) {
   const { settings } = useStore();
@@ -401,7 +439,7 @@ export function ProductEditor() {
       tags: data.tags, status: data.status, isFeatured: data.is_featured, isBestseller: data.is_bestseller, slug: data.slug, seoTitle: data.seo_title, seoDescription: data.seo_description,
     });
     setOptionDefs((data.option_names as string[]).map((name) => ({ name, values: [...new Set((data.variants as any[]).map((v) => v.options[name]).filter(Boolean))] as string[] })));
-    setVariants((data.variants as any[]).map((v) => ({ id: v.id, sku: v.sku, title: v.title, options: v.options, price: v.price, compareAtPrice: v.compare_at_price, stock: v.stock, lowStockThreshold: v.low_stock_threshold, isActive: v.is_active })));
+    setVariants((data.variants as any[]).map((v) => ({ id: v.id, sku: v.sku, title: v.title, options: v.options, price: v.price, compareAtPrice: v.compare_at_price, costPrice: v.cost_price === null || v.cost_price === undefined ? null : Number(v.cost_price), stock: v.stock, lowStockThreshold: v.low_stock_threshold, isActive: v.is_active })));
     setCollectionIds(data.collection_ids);
   }, [data]);
 
@@ -514,6 +552,7 @@ export function ProductEditor() {
           <div className="card">
             <FormFields fields={PRODUCT_FIELDS(categories)} values={values} onChange={(n, v) => setValues((s) => ({ ...s, [n]: v }))} />
           </div>
+          <ProfitCard price={Number(values.price) || 0} variants={variants} onCost={(cost) => setVariants((list) => list.map((v) => ({ ...v, costPrice: cost })))} />
           <div className="card">
             <h2 className="card-title">Images</h2>
             {isNew ? <PendingImages urls={pendingUrls} onChange={setPendingUrls} /> : <ImageManager productId={id!} images={data?.images ?? []} onChange={() => refetch()} />}
@@ -536,7 +575,7 @@ export function ProductEditor() {
             <div className="table-wrap">
               <table className="table variant-table">
                 <thead>
-                  <tr><th>Variant</th><th>SKU</th><th>Price</th><th>Stock</th><th>Alert at</th><th>Active</th><th /></tr>
+                  <tr><th>Variant</th><th>SKU</th><th>Price</th>{multi && <th>Cost</th>}<th>Stock</th><th>Alert at</th><th>Active</th><th /></tr>
                 </thead>
                 <tbody>
                   {variants.map((v, i) => (
@@ -544,6 +583,7 @@ export function ProductEditor() {
                       <td className="small" style={{ fontWeight: 600 }}>{Object.values(v.options).join(' / ') || 'Default'}</td>
                       <td><input className="input input-sm mono" aria-label="SKU" value={v.sku} onChange={(e) => setVariant(i, { sku: e.target.value })} /></td>
                       <td><input className="input input-sm" aria-label="Variant price" type="number" min={0} step={0.01} placeholder={String(values.price ?? '')} value={v.price ?? ''} onChange={(e) => setVariant(i, { price: e.target.value === '' ? null : Number(e.target.value) })} /></td>
+                      {multi && <td><input className="input input-sm" aria-label="Variant cost" type="number" min={0} step={0.01} placeholder="—" value={v.costPrice ?? ''} onChange={(e) => setVariant(i, { costPrice: e.target.value === '' ? null : Number(e.target.value) })} /></td>}
                       <td><input className="input input-sm" aria-label="Stock" type="number" min={0} value={v.stock} onChange={(e) => setVariant(i, { stock: Math.max(0, Number(e.target.value)) })} /></td>
                       <td><input className="input input-sm" aria-label="Low stock threshold" type="number" min={0} value={v.lowStockThreshold} onChange={(e) => setVariant(i, { lowStockThreshold: Math.max(0, Number(e.target.value)) })} /></td>
                       <td><Checkbox label={<span className="sr-only">Active</span>} checked={v.isActive} onChange={(e) => setVariant(i, { isActive: e.target.checked })} /></td>

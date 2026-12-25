@@ -1,3 +1,4 @@
+import { ArrangeButton } from './Arrange';
 import { StatusBadge } from '@/components/ui/Feedback';
 import { countries } from '@/lib/countries';
 import { date, money } from '@/lib/format';
@@ -8,13 +9,15 @@ import { BulkCategories } from './BulkCategories';
 const active = (row: { is_active?: boolean }) => <StatusBadge status={row.is_active ? 'active' : 'draft'} />;
 const countryOptions = () => countries().map((c) => ({ value: c.code, label: c.name }));
 
+const describeCategory = (r: Record<string, any>) => ({ label: String(r.name), sub: `${r.product_count ?? 0} product${r.product_count === 1 ? '' : 's'}${r.is_active === false ? ' · hidden' : ''}` });
+
 export function useCategoryConfig(): ResourceConfig {
   const parents = useOptions('/admin/categories');
   return {
     title: 'Categories',
     singular: 'Category',
     endpoint: 'categories',
-    actions: <BulkCategories />,
+    actions: <><ArrangeButton endpoint="/admin/categories" title="Arrange categories" tree describe={describeCategory} hint="Drag to change the order. Use the right arrow to put a category inside the one above it, and the left arrow to take it out." /><BulkCategories /></>,
     description: 'Organise products into a browsable hierarchy. Subcategories inherit their parent in storefront filters.',
     defaults: { isActive: true, sortOrder: 0 },
     columns: [

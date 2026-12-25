@@ -13,7 +13,7 @@ const PRODUCT_COLUMNS = [
   'title', 'slug', 'description', 'status', 'category_id', 'brand', 'price', 'compare_at_price', 'is_featured', 'is_bestseller',
   'tags', 'option_names', 'seo_title', 'seo_description',
 ] as const;
-const VARIANT_COLUMNS = ['sku', 'title', 'options', 'price', 'compare_at_price', 'low_stock_threshold', 'weight_grams', 'is_active'] as const;
+const VARIANT_COLUMNS = ['sku', 'title', 'options', 'price', 'compare_at_price', 'cost_price', 'low_stock_threshold', 'weight_grams', 'is_active'] as const;
 
 export const EXPORT_COLUMNS = [
   'handle', 'title', 'status', 'category', 'brand', 'price', 'compare_at_price', 'tags', 'featured', 'bestseller',
@@ -106,6 +106,7 @@ export class ProductsService {
           options: v.options ?? {},
           price: v.price === null ? null : Number(v.price),
           compareAtPrice: v.compare_at_price === null || v.compare_at_price === undefined ? null : Number(v.compare_at_price),
+          costPrice: v.cost_price === null || v.cost_price === undefined ? null : Number(v.cost_price),
           stock: 0,
           lowStockThreshold: v.low_stock_threshold ?? 5,
           weightGrams: v.weight_grams ?? undefined,

@@ -7,6 +7,7 @@ interface FieldShellProps {
   tip?: ReactNode | false;
   error?: string | null;
   className?: string;
+  hideLabel?: boolean;
   children: (props: { id: string; 'aria-invalid'?: boolean; 'aria-describedby'?: string }) => ReactNode;
 }
 
@@ -26,13 +27,14 @@ export function FieldTip({ tip, label }: { tip: ReactNode; label?: ReactNode }) 
   );
 }
 
-export function FieldShell({ label, hint, tip, error, className, children }: FieldShellProps) {
+export function FieldShell({ label, hint, tip, error, className, hideLabel, children }: FieldShellProps) {
   const id = useId();
   const describedBy = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined;
   const help = tip === false ? undefined : tip ?? tipFor(label);
   return (
     <div className={['field', className].filter(Boolean).join(' ')}>
-      {label && (
+      {label && hideLabel && <label className="sr-only" htmlFor={id}>{label}</label>}
+      {label && !hideLabel && (
         <span className="field-label-row">
           <label className="field-label" htmlFor={id}>
             {label}
@@ -57,18 +59,18 @@ export function FieldShell({ label, hint, tip, error, className, children }: Fie
 
 type Shell = Omit<FieldShellProps, 'children'>;
 
-export function TextField({ label, hint, tip, error, className, ref, ...input }: Shell & InputHTMLAttributes<HTMLInputElement> & { ref?: React.Ref<HTMLInputElement> }) {
+export function TextField({ label, hint, tip, error, className, hideLabel, ref, ...input }: Shell & InputHTMLAttributes<HTMLInputElement> & { ref?: React.Ref<HTMLInputElement> }) {
   return (
-    <FieldShell label={label} hint={hint} tip={tip} error={error} className={className}>
+    <FieldShell label={label} hint={hint} tip={tip} error={error} className={className} hideLabel={hideLabel}>
       {(a11y) => <input className="input" ref={ref} {...a11y} {...input} />}
     </FieldShell>
   );
 }
 
-export function TextArea({ label, hint, tip, error, className, ...input }: Shell & TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export function TextArea({ label, hint, tip, error, className, hideLabel, ref, ...input }: Shell & TextareaHTMLAttributes<HTMLTextAreaElement> & { ref?: React.Ref<HTMLTextAreaElement> }) {
   return (
-    <FieldShell label={label} hint={hint} tip={tip} error={error} className={className}>
-      {(a11y) => <textarea className="textarea" {...a11y} {...input} />}
+    <FieldShell label={label} hint={hint} tip={tip} error={error} className={className} hideLabel={hideLabel}>
+      {(a11y) => <textarea className="textarea" ref={ref} {...a11y} {...input} />}
     </FieldShell>
   );
 }

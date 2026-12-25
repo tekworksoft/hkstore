@@ -11,7 +11,7 @@ export const RESOURCES: CrudConfig[] = [
     createDto: dto.CategoryDto, updateDto: dto.UpdateCategoryDto,
     searchColumns: ['name', 'slug'], filters: { parentId: 'parent_id', isActive: 'is_active' },
     select: `*, (select count(*)::int from products p where p.category_id = categories.id) as product_count`,
-    sortable: { ...common.sortable, sort: 'sort_order' }, defaultOrder: 'sort_order asc, name asc',
+    sortable: { ...common.sortable, sort: 'sort_order' }, defaultOrder: 'sort_order asc, name asc', reorder: 'tree',
   },
   {
     path: 'collections', table: 'collections', entity: 'Collection', slugFrom: 'title',
@@ -62,7 +62,7 @@ export const RESOURCES: CrudConfig[] = [
     createDto: dto.PlanDto, updateDto: dto.UpdatePlanDto,
     searchColumns: ['name'],
     select: `*, (select count(*)::int from stores s where s.plan_id = plans.id) as store_count`,
-    sortable: { name: 'name', price: 'price', sort: 'sort_order' }, defaultOrder: 'sort_order asc, price asc',
+    sortable: { name: 'name', price: 'price', sort: 'sort_order' }, defaultOrder: 'sort_order asc, price asc', reorder: 'flat',
   },
 ];
 
