@@ -9,3 +9,5 @@ coverage
 release
 test-results
 playwright-report
+.vite
+.netlify
