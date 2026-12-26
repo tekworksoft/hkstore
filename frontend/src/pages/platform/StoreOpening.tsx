@@ -17,6 +17,32 @@ const CONFETTI = Array.from({ length: 36 }, (_, i) => ({
   '--h': Math.round(rand(i + 250) * 360),
 }) as React.CSSProperties);
 
+export function splitAddress(address: string) {
+  return address.split(/(?<=[/.])/).filter(Boolean);
+}
+
+function AddressPill({ address }: { address: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(address.startsWith('http') ? address : `https://${address}`);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopied(false);
+    }
+  };
+  return (
+    <div className="so-address">
+      <Icon name="globe" size={16} />
+      <span className="so-url">{splitAddress(address).map((part, i) => <span key={i}>{part}<wbr /></span>)}</span>
+      <button type="button" className="so-copy" onClick={copy} aria-label="Copy store link">
+        <Icon name={copied ? 'check' : 'clipboard'} size={14} />{copied ? 'Copied' : 'Copy'}
+      </button>
+    </div>
+  );
+}
+
 export function StoreOpening({ name, address, done, paid, onDashboard, storeUrl }: {
   name: string;
   address: string;
@@ -73,7 +99,7 @@ export function StoreOpening({ name, address, done, paid, onDashboard, storeUrl 
             <div className="so-badge"><Icon name="check" size={30} /></div>
             <h2 id="so-title" className="h2">Shutter up! {name} {paid ? 'is ready.' : 'is open.'}</h2>
             <p className="muted">{paid ? 'Pay for your plan and we open it to shoppers as soon as the payment is checked.' : 'Your shop is live. Add a few products and share the link.'}</p>
-            <div className="so-address"><Icon name="globe" size={16} />{address}</div>
+            <AddressPill address={address} />
             <div className="so-actions">
               <Button variant="accent" size="lg" onClick={onDashboard} data-autofocus>{paid ? 'Pay and finish setup' : 'Set up my store'}</Button>
               {storeUrl && <a className="btn btn-outline btn-lg" href={storeUrl} target="_blank" rel="noreferrer"><Icon name="external" size={16} />See my store</a>}

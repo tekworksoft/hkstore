@@ -195,7 +195,12 @@
 .so-steps li[data-state='now'] .so-dot { border-color: var(--ember); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ember) 18%, transparent); animation: pulse-count 1s ease infinite; }
 .so-steps li[data-state='done'] .so-dot { background: var(--ember); border-color: var(--ember); }
 .so-badge { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--brand-gradient, var(--ember)); box-shadow: 0 14px 30px -10px var(--ember); animation: so-pop .6s cubic-bezier(.3,1.6,.5,1) both; }
-.so-address { display: inline-flex; gap: 8px; align-items: center; padding: 8px 14px; border-radius: 99px; background: var(--paper); border: 1px solid var(--line); font-weight: 700; font-size: var(--step--1); word-break: break-all; }
+.so-address { display: flex; gap: 10px; align-items: center; max-width: 100%; padding: 8px 8px 8px 14px; border-radius: 16px; background: var(--paper); border: 1px solid var(--line); font-weight: 700; font-size: var(--step--1); text-align: left; }
+.so-address > svg { flex: none; color: var(--muted); }
+.so-url { min-width: 0; line-height: 1.35; overflow-wrap: normal; word-break: normal; }
+.so-url > span { white-space: nowrap; }
+.so-copy { flex: none; display: inline-flex; gap: 5px; align-items: center; padding: 6px 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.so-copy:hover { border-color: var(--ember); }
 .so-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: var(--space-3); }
 .so-confetti { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
 .so-body > :not(.so-confetti) { position: relative; z-index: 1; }

@@ -29,9 +29,9 @@ const FALLBACK: Bootstrap = {
 
 const StoreContext = createContext<StoreContextValue>({ ...FALLBACK, ready: false, missing: false, categoryTree: [] });
 
-function useBranding(source: Bootstrap | undefined) {
+function useBranding(source: Bootstrap | undefined, ready: boolean) {
   const primary = source?.settings.store.primaryColor;
-  useBrandColors(primary, primary ? (source?.settings.store as { accentColor?: string } | undefined)?.accentColor || primary : undefined);
+  useBrandColors(primary, primary ? (source?.settings.store as { accentColor?: string } | undefined)?.accentColor || primary : undefined, ready);
   useFavicon(source?.settings.store.faviconUrl);
   useHeadingFont(source?.settings.store.headingFont);
 }
@@ -67,7 +67,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     ...data,
     settings: { ...data.settings, ...override, store: { ...data.settings.store, ...(override.store ?? {}) }, homepage: { ...data.settings.homepage, ...(override.homepage ?? {}) } },
   } : data), [data, override]);
-  useBranding(isPlatform ? undefined : merged);
+  useBranding(isPlatform ? undefined : merged, !isPlatform && (Boolean(data) || Boolean(error)));
 
   const value = useMemo<StoreContextValue>(() => {
     const source = merged ?? FALLBACK;
