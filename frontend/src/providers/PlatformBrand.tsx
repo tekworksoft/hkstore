@@ -196,7 +196,8 @@ export function usePlatformBrand() {
 export function PlatformTheme() {
   usePlatformPreviewListener();
   const brand = usePlatformBrand();
-  useBrandColors(brand.primaryColor, brand.accentColor);
+  const { data, isError } = usePlatformInfo();
+  useBrandColors(brand.primaryColor, brand.accentColor, Boolean(data) || isError);
   useFavicon(brand.faviconUrl);
   return null;
 }

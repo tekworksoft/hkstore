@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { isDesignPreview } from './tenant';
 
 const VARS = ['--ember', '--focus', '--ember-soft', '--brand-gradient', '--pink', '--ember-ink'];
 
@@ -20,28 +21,49 @@ export function hexToRgb(hex: string) {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-export function useBrandColors(primary?: string | null, accent?: string | null) {
+export function brandScope(loc: { host: string; pathname: string } = window.location) {
+  const slug = /^\/s\/([a-z0-9-]{3,40})(?:\/|$)/.exec(loc.pathname)?.[1];
+  return slug ? `hk.brand:s:${slug}` : `hk.brand:h:${loc.host}`;
+}
+
+export function brandVars(primary?: string | null, accent?: string | null): Record<string, string> {
+  const vars: Record<string, string> = {};
+  const rgb = primary ? hexToRgb(primary) : null;
+  const accentRgb = accent ? hexToRgb(accent) : null;
+  if (rgb) {
+    vars['--ember'] = primary!;
+    vars['--focus'] = primary!;
+    vars['--ember-ink'] = readableInk(rgb);
+    vars['--ember-soft'] = `rgb(${rgb.join(' ')} / 0.12)`;
+    vars['--brand-gradient'] = accentRgb
+      ? `linear-gradient(120deg, ${primary} 0%, color-mix(in srgb, ${primary} 50%, ${accent}) 45%, ${accent} 100%)`
+      : `linear-gradient(120deg, ${primary} 0%, rgb(${rgb.join(' ')} / 0.78) 100%)`;
+  }
+  if (accentRgb) vars['--pink'] = accent!;
+  return vars;
+}
+
+export function useBrandColors(primary?: string | null, accent?: string | null, ready = true) {
   useEffect(() => {
+    if (!ready) return;
     const root = document.documentElement;
-    const rgb = primary ? hexToRgb(primary) : null;
-    const accentRgb = accent ? hexToRgb(accent) : null;
-    if (rgb) {
-      root.style.setProperty('--ember', primary!);
-      root.style.setProperty('--focus', primary!);
-      root.style.setProperty('--ember-ink', readableInk(rgb));
-      root.style.setProperty('--ember-soft', `rgb(${rgb.join(' ')} / 0.12)`);
-      root.style.setProperty(
-        '--brand-gradient',
-        accentRgb
-          ? `linear-gradient(120deg, ${primary} 0%, color-mix(in srgb, ${primary} 50%, ${accent}) 45%, ${accent} 100%)`
-          : `linear-gradient(120deg, ${primary} 0%, rgb(${rgb.join(' ')} / 0.78) 100%)`,
-      );
+    const vars = brandVars(primary, accent);
+    for (const name of VARS) if (!(name in vars)) root.style.removeProperty(name);
+    for (const [name, value] of Object.entries(vars)) root.style.setProperty(name, value);
+    try {
+      if (isDesignPreview) return;
+      if (Object.keys(vars).length) localStorage.setItem(brandScope(), JSON.stringify(vars));
+      else localStorage.removeItem(brandScope());
+    } catch {
+      return;
+    } finally {
+      if (root.hasAttribute('data-brand-pending')) {
+        delete root.dataset.brandPending;
+        root.style.transition = 'opacity .25s ease';
+        root.style.opacity = '';
+      }
     }
-    if (accentRgb) root.style.setProperty('--pink', accent!);
-    return () => {
-      for (const name of VARS) root.style.removeProperty(name);
-    };
-  }, [primary, accent]);
+  }, [primary, accent, ready]);
 }
 
 export function useFavicon(href?: string | null) {
