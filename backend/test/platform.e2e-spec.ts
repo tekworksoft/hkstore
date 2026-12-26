@@ -197,7 +197,16 @@ describe('Multi-store platform (e2e)', () => {
     const halkonOrders = await http.get('/admin/orders').set(auth(superToken)).set('x-store-slug', 'halkon').expect(200);
     expect(halkonOrders.body.items.some((o: any) => o.id === placed.body.order.id)).toBe(false);
     const customers = await http.get('/admin/customers').set(auth(ownerToken)).set('x-store-slug', 'ali-fashion').expect(200);
-    expect(customers.body.items.some((c: any) => c.email === 'shopper@example.com')).toBe(true);
+    const shopper = customers.body.items.find((c: any) => c.email === 'shopper@example.com');
+    expect(shopper).toBeTruthy();
+    const detail = await http.get(`/admin/customers/${shopper.id}`).set(auth(ownerToken)).set('x-store-slug', 'ali-fashion');
+    expect(detail.status).toBe(200);
+    expect(detail.body).toMatchObject({ email: 'shopper@example.com', stats: expect.objectContaining({ order_count: 1 }) });
+    expect(detail.body.orders).toHaveLength(1);
+    for (const c of customers.body.items) {
+      const one = await http.get(`/admin/customers/${c.id}`).set(auth(ownerToken)).set('x-store-slug', 'ali-fashion');
+      expect(one.status).toBe(200);
+    }
   });
 
   it('takes a transfer payment with a receipt that the owner approves or rejects', async () => {

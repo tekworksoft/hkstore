@@ -719,3 +719,4 @@
 .two-step-card h1, .two-step-card p { margin: 0; }
 .two-step-icon { justify-self: center; width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; background: var(--ember-soft); color: var(--ember); }
 .two-step-input { text-align: center; font-size: 28px; letter-spacing: .5em; font-variant-numeric: tabular-nums; padding-left: .5em; height: 60px; }
+.route-error { min-height: 70dvh; display: grid; place-content: center; justify-items: center; gap: 12px; text-align: center; padding: 24px; }
