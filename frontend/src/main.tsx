@@ -7,6 +7,7 @@ import { ApiError } from './lib/api';
 import { AuthProvider } from './providers/AuthProvider';
 import { CartProvider } from './providers/CartProvider';
 import { StoreProvider } from './providers/StoreProvider';
+import { watchForUpdates } from './lib/staleBuild';
 import { ThemeProvider } from './providers/ThemeProvider';
 import './styles/tokens.css';
 import './styles/base.css';
@@ -24,6 +25,8 @@ const queryClient = new QueryClient({
   },
   mutationCache: new MutationCache(),
 });
+
+watchForUpdates();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

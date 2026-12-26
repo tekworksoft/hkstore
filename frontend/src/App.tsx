@@ -1,4 +1,5 @@
 import { lazy, ReactNode, Suspense, useEffect } from 'react';
+import { RouteError } from '@/components/RouteError';
 import { createBrowserRouter, Navigate, RouterProvider, useParams } from 'react-router';
 import { activeStore, dashboardUrl, isPlatform, STORE_BASE } from '@/lib/tenant';
 import { PlatformTheme } from '@/providers/PlatformBrand';
@@ -83,6 +84,7 @@ const platformRouter = () => createBrowserRouter([
   {
     path: '/',
     element: s(<PlatformLayout />),
+    errorElement: <RouteError />,
     children: [
       { index: true, element: s(<Landing />) },
       { path: 'start', element: s(<StartStore />) },
@@ -94,15 +96,16 @@ const platformRouter = () => createBrowserRouter([
       { path: '*', element: <NotFound /> },
     ],
   },
-  { path: '/dashboard/:slug/*', element: <DashboardEntry /> },
-  { path: '/admin/*', element: s(<AdminApp />) },
-  { path: '/platform/*', element: s(<SuperAdminApp />) },
+  { path: '/dashboard/:slug/*', element: <DashboardEntry />, errorElement: <RouteError /> },
+  { path: '/admin/*', element: s(<AdminApp />), errorElement: <RouteError /> },
+  { path: '/platform/*', element: s(<SuperAdminApp />), errorElement: <RouteError /> },
 ]);
 
 const storeRouter = () => createBrowserRouter([
   {
     path: '/',
     element: <StoreLayout />,
+    errorElement: <RouteError />,
     children: [
       { index: true, element: <Home /> },
       { path: 'shop', element: <Shop mode="all" /> },

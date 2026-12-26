@@ -34,6 +34,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const [status, message] = PG_ERRORS[code];
       return { status, body: { error: HttpStatus[status], message, constraint: (exception as { constraint?: string }).constraint } };
     }
-    return { status: 500, body: { error: 'Internal Server Error', message: 'Something went wrong. Please try again.' } };
+    const dbCode = typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code) ? code : undefined;
+    return { status: 500, body: { error: 'Internal Server Error', message: 'Something went wrong. Please try again.', ...(dbCode ? { dbCode } : {}) } };
   }
 }
