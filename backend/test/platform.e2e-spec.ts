@@ -1,5 +1,7 @@
 import { execFileSync } from 'child_process';
-import { randomUUID } from 'crypto';
+import { createHmac, randomUUID } from 'crypto';
+import { createServer } from 'http';
+import { AddressInfo } from 'net';
 import { join } from 'path';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
@@ -26,6 +28,7 @@ Object.assign(process.env, {
 
 import { PlatformService } from '../src/modules/platform/platform.service';
 import { CatalogService } from '../src/modules/catalog/catalog.service';
+import { DevelopersService } from '../src/modules/developers/developers.service';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap';
 import { DatabaseService } from '../src/common/database/database.service';
@@ -259,6 +262,76 @@ describe('Multi-store platform (e2e)', () => {
     const after = await http.get(`/orders/by-token/${token}`).set('x-store-host', host).expect(200);
     expect(after.body.paymentAccounts).toEqual([]);
     await http.post(`/orders/by-token/${token}/receipt`).set('x-store-host', host).attach('file', receipt, { filename: 'r.png', contentType: 'image/png' }).expect(409);
+  });
+
+  it('gives developers API keys and signed webhooks for orders', async () => {
+    const received: { headers: Record<string, string | string[] | undefined>; body: string }[] = [];
+    const server = createServer((req, res) => {
+      let body = '';
+      req.on('data', (c) => (body += c));
+      req.on('end', () => {
+        received.push({ headers: req.headers, body });
+        res.writeHead(received.length === 1 ? 500 : 200).end('ok');
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+    const port = (server.address() as AddressInfo).port;
+    try {
+      const as = (req: any) => req.set(auth(ownerToken)).set('x-store-slug', 'ali-fashion');
+      await http.get('/admin/developers/keys').set(auth(shopperToken)).set('x-store-slug', 'ali-fashion').expect(403);
+      const key = await as(http.post('/admin/developers/keys')).send({ name: 'Warehouse app', scopes: ['read_products', 'read_orders'] }).expect(201);
+      expect(key.body.key).toMatch(/^skh_live_/);
+      const listed = await as(http.get('/admin/developers/keys')).expect(200);
+      expect(JSON.stringify(listed.body)).not.toContain(key.body.key);
+      const hook = await as(http.post('/admin/developers/webhooks')).send({ url: `http://127.0.0.1:${port}/hooks`, events: ['order.created', 'order.paid'] }).expect(201);
+      expect(hook.body.secret).toMatch(/^whsec_/);
+
+      await http.get('/v1/products').expect(401);
+      await http.get('/v1/products').set('x-api-key', 'skh_live_wrongwrongwrongwrongwrong').expect(401);
+      const products = await http.get('/v1/products?pageSize=5').set('x-api-key', key.body.key).expect(200);
+      expect(products.body.items.length).toBeGreaterThan(0);
+      expect(products.body.items[0].variants[0]).toEqual(expect.objectContaining({ sku: expect.any(String), stock: expect.any(Number) }));
+      expect(JSON.stringify(products.body)).not.toContain('cost_price');
+      await http.patch(`/v1/variants/${products.body.items[0].variants[0].id}/stock`).set('x-api-key', key.body.key).send({ stock: 3 }).expect(403);
+
+      const product = await http.get('/catalog/products/lawn-suit').set('x-store-host', 'ali-fashion.storekholo.test').expect(200);
+      const cart = await http.post('/cart/items').set('x-store-host', 'ali-fashion.storekholo.test').send({ variantId: product.body.variants[0].id, quantity: 1 }).expect(201);
+      const options = await http.get('/checkout/options').set('x-store-host', 'ali-fashion.storekholo.test').expect(200);
+      const placed = await http.post('/checkout/orders').set('x-store-host', 'ali-fashion.storekholo.test').set('x-cart-token', cart.body.token)
+        .send({ email: 'api@example.com', shippingAddress: { fullName: 'Api Buyer', line1: 'House 1, Street 2', city: 'Lahore', postalCode: '54000', country: 'pk', phone: '+92 300 1111111' }, shippingMethodId: options.body.shippingMethods[0].id, paymentProvider: 'manual', paymentMethod: 'cod' })
+        .expect(201);
+      const orderId = placed.body.order.id;
+
+      const developers = app.get(DevelopersService);
+      expect(await developers.processDeliveries()).toBe(1);
+      expect(received).toHaveLength(1);
+      let deliveries = await as(http.get(`/admin/developers/webhooks/${hook.body.id}/deliveries`)).expect(200);
+      expect(deliveries.body[0]).toMatchObject({ event: 'order.created', status: 'pending', attempts: 1, last_status: 500 });
+      await db.exec(`update webhook_deliveries set next_attempt_at = now() where endpoint_id = $1`, [hook.body.id]);
+      expect(await developers.processDeliveries()).toBe(1);
+      const ok = received[1]!;
+      const timestamp = String(ok.headers['x-storekholo-timestamp']);
+      expect(ok.headers['x-storekholo-event']).toBe('order.created');
+      expect(ok.headers['x-storekholo-signature']).toBe(`sha256=${createHmac('sha256', hook.body.secret).update(`${timestamp}.${ok.body}`).digest('hex')}`);
+      const payload = JSON.parse(ok.body);
+      expect(payload).toMatchObject({ event: 'order.created', store: { slug: 'ali-fashion' }, data: { id: orderId, email: 'api@example.com', items: [expect.objectContaining({ quantity: 1 })] } });
+      deliveries = await as(http.get(`/admin/developers/webhooks/${hook.body.id}/deliveries`)).expect(200);
+      expect(deliveries.body[0]).toMatchObject({ status: 'delivered', attempts: 2 });
+
+      const orders = await http.get('/v1/orders').set('x-api-key', key.body.key).expect(200);
+      expect(orders.body.items.some((o: any) => o.id === orderId)).toBe(true);
+      const one = await http.get(`/v1/orders/${orderId}`).set('x-api-key', key.body.key).expect(200);
+      expect(one.body.shipping_address.city).toBe('Lahore');
+      await http.post(`/v1/orders/${orderId}/fulfil`).set('x-api-key', key.body.key).send({ carrier: 'TCS', trackingNumber: 'TCS123' }).expect(403);
+
+
+      const ping = await as(http.post(`/admin/developers/webhooks/${hook.body.id}/test`)).expect(201);
+      expect(ping.body).toMatchObject({ event: 'ping', status: 'delivered' });
+      await as(http.delete(`/admin/developers/keys/${key.body.id}`)).expect(204);
+      await http.get('/v1/products').set('x-api-key', key.body.key).expect(401);
+    } finally {
+      server.close();
+    }
   });
 
   it('connects a custom domain once it is verified', async () => {

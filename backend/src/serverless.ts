@@ -8,6 +8,7 @@ import { AppModule } from './app.module';
 import { configureApp } from './bootstrap';
 import { EmailService } from './modules/email/email.service';
 import { OrdersService } from './modules/orders/orders.service';
+import { DevelopersService } from './modules/developers/developers.service';
 import { PlatformService } from './modules/platform/platform.service';
 
 process.env.SERVERLESS = 'true';
@@ -97,6 +98,7 @@ export async function runScheduledJobs() {
     ['subscriptions', () => app.get(PlatformService).sweep()],
     ['stale payments', () => app.get(OrdersService).expireStalePayments()],
     ['emails', () => app.get(EmailService).processOutbox()],
+    ['webhooks', () => app.get(DevelopersService).processDeliveries()],
   ];
   for (const [name, job] of jobs) {
     await job().catch((e: Error) => logger.warn(`Scheduled ${name} failed: ${e.message}`));

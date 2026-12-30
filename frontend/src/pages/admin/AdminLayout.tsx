@@ -64,6 +64,7 @@ const NAV: { label: string; items: NavItem[] }[] = [
       { to: '/admin/taxes', label: 'Taxes', icon: 'percent', adminOnly: true },
       { to: '/admin/settings', label: 'Settings', icon: 'settings' },
       { to: '/admin/emails', label: 'Emails', icon: 'mail' },
+      { to: '/admin/developers', label: 'Developers', icon: 'grid', adminOnly: true },
       { to: '/admin/audit', label: 'Audit log', icon: 'shield', adminOnly: true },
     ],
   },

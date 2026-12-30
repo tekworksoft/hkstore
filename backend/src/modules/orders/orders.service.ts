@@ -12,6 +12,7 @@ import { InventoryService } from '../inventory/inventory.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { GatewayRegistry } from '../payments/gateway.registry';
 import { StorageService } from '../media/storage.service';
+import { DevelopersService } from '../developers/developers.service';
 import { StorePaymentSettings, TRANSFER_LABELS, TRANSFER_TYPES, TransferType } from './store-payments';
 
 export type OrderStatus = 'pending' | 'confirmed' | 'processing' | 'shipped' | 'delivered' | 'cancelled' | 'refunded' | 'partially_refunded';
@@ -62,6 +63,7 @@ export class OrdersService {
     private readonly settings: SettingsService,
     private readonly config: AppConfig,
     private readonly storage: StorageService,
+    private readonly developers: DevelopersService,
   ) {}
 
   async storeRow(storeId: string, tx: Tx = this.db) {
@@ -306,6 +308,7 @@ export class OrdersService {
       const payload = await this.emailPayload(updated, tx);
       await this.email.enqueue('payment_confirmation', { email: updated.email }, payload, tx, updated.store_id);
       await this.notifications.notify({ storeId: updated.store_id, userId: updated.user_id, type: 'order', title: `Payment received for order #${updated.number}`, link: `/account/orders/${updated.id}` }, tx);
+      await this.developers.emitOrder(tx, 'order.paid', updated.id);
       return updated;
     });
     if (result && actorId) await this.audit.log({ storeId: result.store_id, actorId, action: 'mark_paid', entity: 'Order', entityId: orderId });
@@ -325,6 +328,7 @@ export class OrdersService {
       await this.releaseDiscount(tx, updated);
       await this.addEvent(tx, order.id, 'payment_failed', `Payment was not completed: ${reason}.`);
       await this.email.enqueue('payment_failed', { email: updated.email }, await this.emailPayload(updated, tx), tx, updated.store_id);
+      await this.developers.emitOrder(tx, 'order.cancelled', updated.id);
       return updated;
     });
   }
@@ -350,7 +354,7 @@ export class OrdersService {
     return updated;
   }
 
-  async ship(orderId: string, shipment: { carrier: string; trackingNumber: string; trackingUrl?: string }, actorId: string) {
+  async ship(orderId: string, shipment: { carrier: string; trackingNumber: string; trackingUrl?: string }, actorId: string | null) {
     const updated = await this.db.transaction(async (tx) => {
       const order = await tx.one(`select * from orders where id = $1 for update`, [orderId], 'Order');
       if (!['confirmed', 'processing', 'partially_refunded'].includes(order.status)) {
@@ -367,6 +371,7 @@ export class OrdersService {
         ...payload, carrier: shipment.carrier, trackingNumber: shipment.trackingNumber, trackingUrl: shipment.trackingUrl || payload.orderUrl,
       }, tx, updated.store_id);
       await this.notifications.notify({ storeId: updated.store_id, userId: updated.user_id, type: 'order', title: `Order #${updated.number} has shipped`, link: `/account/orders/${updated.id}` }, tx);
+      await this.developers.emitOrder(tx, 'order.shipped', updated.id);
       return updated;
     });
     await this.audit.log({ storeId: updated.store_id, actorId, action: 'ship', entity: 'Order', entityId: orderId, data: shipment });
@@ -391,6 +396,7 @@ export class OrdersService {
       if (updated.payment_status === 'paid') {
         await this.notifications.notify({ storeId: updated.store_id, audience: 'admin', type: 'refund_needed', title: `Refund needed for cancelled order #${updated.number}`, link: `orders/${updated.id}` }, tx);
       }
+      await this.developers.emitOrder(tx, 'order.cancelled', updated.id);
       return updated;
     });
     if (actorId) await this.audit.log({ storeId: updated.store_id, actorId, action: 'cancel', entity: 'Order', entityId: orderId, data: { reason } });
