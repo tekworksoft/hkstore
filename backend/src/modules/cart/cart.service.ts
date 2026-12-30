@@ -143,6 +143,6 @@ export class CartService {
   }
 
   private touch(cartId: string) {
-    return this.db.exec(`update carts set updated_at = now() where id = $1`, [cartId]);
+    return this.db.exec(`update carts set updated_at = now(), reminder_sent_at = null where id = $1`, [cartId]);
   }
 }

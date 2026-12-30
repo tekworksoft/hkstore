@@ -53,7 +53,7 @@ const SETTING_KEY = /^[a-z][a-z0-9_]{1,40}$/;
 const SAMPLE_PAYLOAD = {
   name: 'Tom', customerName: 'Tom Khan', orderNumber: 1042, total: 'Rs 7,450', amount: 'Rs 2,500', statusLabel: 'confirmed',
   message: 'Good news! We have confirmed your order and are packing it now.', placedAt: '24 December 2026', paymentMethod: 'Cash on delivery',
-  carrier: 'TCS', trackingNumber: 'TCS77810342', trackingUrl: '#', orderUrl: '#', adminUrl: '#', subject: 'Question about sizing',
+  carrier: 'TCS', trackingNumber: 'TCS77810342', trackingUrl: '#', orderUrl: '#', cartUrl: '#', adminUrl: '#', subject: 'Question about sizing',
   email: 'tom@example.com', phone: '+92 300 1234567', sku: 'KRT-LWN-BLU-M', title: 'Lawn kurta (Blue, M)', stock: 3,
   storeSlug: 'sample-store', storeName: 'Sample Store', planName: 'Growth', method: 'Easypaisa', reference: 'TX12345', ownerEmail: 'owner@example.com',
   storefrontUrl: 'https://sample-store.storekholo.pk', reviewUrl: '#', dashboardUrl: '#', billingUrl: '#', periodEnd: '31 January 2027',

@@ -111,6 +111,7 @@ const SECTIONS: SectionDef[] = [
     key: 'checkout', label: 'Checkout', description: 'Checkout behaviour and internal alert recipients. These settings are private.',
     fields: [
       { name: 'guestCheckout', label: 'Allow guest checkout', type: 'checkbox' },
+      { name: 'abandonedCartReminders', label: 'Remind shoppers about items left in their bag', type: 'checkbox', hint: 'One email, 3 hours after a signed-in shopper leaves items in their bag. Only for shoppers who agreed to receive news from you.' },
       { name: 'lowStockAlertEmail', label: 'Operations alert email', type: 'email', hint: 'Used when ADMIN_NOTIFICATION_EMAIL is not set on the API.' },
     ],
   },

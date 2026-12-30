@@ -29,6 +29,7 @@ Object.assign(process.env, {
 import { PlatformService } from '../src/modules/platform/platform.service';
 import { CatalogService } from '../src/modules/catalog/catalog.service';
 import { DevelopersService } from '../src/modules/developers/developers.service';
+import { CartRemindersService } from '../src/modules/cart/cart-reminders.service';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap';
 import { DatabaseService } from '../src/common/database/database.service';
@@ -332,6 +333,34 @@ describe('Multi-store platform (e2e)', () => {
     } finally {
       server.close();
     }
+  });
+
+  it('reminds signed-in shoppers once about a bag they left behind, only when the owner turns it on', async () => {
+    const host = 'ali-fashion.storekholo.test';
+    const buyer = await user('bagleft@example.com');
+    const quiet = await user('noemails@example.com');
+    await db.exec(`update profiles set marketing_opt_in = true, full_name = 'Hina Raza' where id = $1`, [buyer.id]);
+    const product = await http.get('/catalog/products/lawn-suit').set('x-store-host', host).expect(200);
+    await db.exec(`update product_variants set stock = 50 where id = $1`, [product.body.variants[0].id]);
+    for (const u of [buyer, quiet]) await http.post('/cart/items').set('x-store-host', host).set(auth(u.token)).send({ variantId: product.body.variants[0].id, quantity: 2 }).expect(201);
+    const backdate = () => db.transaction(async (tx) => {
+      await tx.exec(`set local session_replication_role = replica`);
+      await tx.exec(`update carts set updated_at = now() - interval '4 hours' where user_id = any($1::uuid[])`, [[buyer.id, quiet.id]]);
+    });
+    await backdate();
+    const reminders = app.get(CartRemindersService);
+    expect(await reminders.sweep()).toBe(0);
+    await http.put('/admin/settings/checkout').set(auth(ownerToken)).set('x-store-slug', 'ali-fashion').send({ value: { guestCheckout: true, abandonedCartReminders: true }, isPublic: false }).expect(200);
+    expect(await reminders.sweep()).toBe(1);
+    const mail = await db.one(`select to_email, payload from email_outbox where template_key = 'cart_reminder' order by id desc limit 1`);
+    expect(mail.to_email).toBe('bagleft@example.com');
+    expect(mail.payload.cartUrl).toContain('/cart');
+    expect(mail.payload.itemsTable).toContain('× 2');
+    await backdate();
+    expect(await reminders.sweep()).toBe(0);
+    await http.post('/cart/items').set('x-store-host', host).set(auth(buyer.token)).send({ variantId: product.body.variants[0].id, quantity: 1 }).expect(201);
+    await backdate();
+    expect(await reminders.sweep()).toBe(1);
   });
 
   it('connects a custom domain once it is verified', async () => {
