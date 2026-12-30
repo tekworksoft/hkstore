@@ -363,6 +363,35 @@ describe('Multi-store platform (e2e)', () => {
     expect(await reminders.sweep()).toBe(1);
   });
 
+  it('lets the owner choose which parts of the dashboard each staff member can open', async () => {
+    const helper = await user('packer@example.com');
+    const storeRow = await db.one(`select id from stores where slug = 'ali-fashion'`);
+    await db.exec(`insert into store_members (store_id, user_id, role) values ($1, $2, 'staff')`, [storeRow.id, helper.id]);
+    const as = (token: string, req: any) => req.set(auth(token)).set('x-store-slug', 'ali-fashion');
+    for (const path of ['/admin/orders', '/admin/products', '/admin/discounts', '/admin/reports/summary', '/admin/support']) await as(helper.token, http.get(path)).expect(200);
+
+    await as(helper.token, http.patch(`/admin/team/${helper.id}/permissions`)).send({ permissions: ['orders'] }).expect(403);
+    await as(ownerToken, http.patch(`/admin/team/${helper.id}/permissions`)).send({ permissions: ['orders', 'bogus'] }).expect(400);
+    const team = await as(ownerToken, http.patch(`/admin/team/${helper.id}/permissions`)).send({ permissions: ['orders', 'messages'] }).expect(200);
+    expect(team.body.members.find((m: any) => m.id === helper.id).permissions).toEqual(['orders', 'messages']);
+
+    await as(helper.token, http.get('/admin/orders')).expect(200);
+    await as(helper.token, http.get('/admin/support')).expect(200);
+    await as(helper.token, http.get('/admin/shipping-methods')).expect(200);
+    const blocked = await as(helper.token, http.get('/admin/products')).expect(403);
+    expect(blocked.body.message).toContain('products');
+    await as(helper.token, http.get('/admin/discounts')).expect(403);
+    await as(helper.token, http.get('/admin/categories')).expect(403);
+    await as(helper.token, http.get('/admin/customers')).expect(403);
+    await as(helper.token, http.get('/admin/reports/summary')).expect(403);
+    const me = await as(helper.token, http.get('/account/me')).expect(200);
+    expect(me.body.stores.find((st: any) => st.slug === 'ali-fashion').permissions).toEqual(['orders', 'messages']);
+
+    await as(ownerToken, http.patch(`/admin/team/${helper.id}/permissions`)).send({ permissions: null }).expect(200);
+    await as(helper.token, http.get('/admin/products')).expect(200);
+    await as(ownerToken, http.get('/admin/products')).expect(200);
+  });
+
   it('connects a custom domain once it is verified', async () => {
     const gated = await http.put('/admin/domain').set(auth(ownerToken)).set('x-store-slug', 'ali-fashion').send({ domain: 'alifashion.pk' }).expect(403);
     expect(gated.body.message).toContain('does not include a custom domain');

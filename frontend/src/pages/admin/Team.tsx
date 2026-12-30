@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/Button';
 import { DataTable } from '@/components/ui/DataTable';
-import { SelectField, TextField } from '@/components/ui/Field';
+import { Checkbox, SelectField, TextField } from '@/components/ui/Field';
 import { Alert, PageLoader } from '@/components/ui/Feedback';
 import { Icon } from '@/components/ui/Icon';
-import { ConfirmDialog } from '@/components/ui/Overlay';
+import { ConfirmDialog, Modal } from '@/components/ui/Overlay';
+import { AREAS } from '@/lib/areas';
 import { api } from '@/lib/api';
 import { date } from '@/lib/format';
 import { checkEmail, normaliseEmail } from '@/lib/validation';
@@ -19,6 +20,32 @@ interface Member {
   full_name: string | null;
   role: 'owner' | 'admin' | 'staff';
   added_at: string;
+  permissions?: string[] | null;
+}
+
+function AccessDialog({ member, onClose }: { member: Member | null; onClose: () => void }) {
+  const [all, setAll] = useState(true);
+  const [picked, setPicked] = useState<string[]>([]);
+  useEffect(() => {
+    if (!member) return;
+    setAll(!member.permissions);
+    setPicked(member.permissions ?? AREAS.map((a) => a.value));
+  }, [member]);
+  const save = useAdminMutation(() => ({ path: `/admin/team/${member!.id}/permissions`, method: 'PATCH', body: { permissions: all ? null : picked } }), { success: 'Access saved', invalidate: ['team'], onSuccess: onClose });
+  return (
+    <Modal open={Boolean(member)} onClose={onClose} title={`What can ${member?.full_name || member?.email} open?`} width={500}
+      footer={<><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={() => save.mutate(undefined)} loading={save.isPending} disabled={!all && !picked.length}>Save</Button></>}>
+      <div className="stack">
+        <Checkbox label={<strong>Everything staff can use</strong>} checked={all} onChange={(e) => setAll(e.target.checked)} />
+        <div className="stack access-areas" data-disabled={all || undefined} style={{ '--stack-gap': '8px' } as React.CSSProperties}>
+          {AREAS.map((a) => (
+            <Checkbox key={a.value} label={a.label} disabled={all} checked={all || picked.includes(a.value)} onChange={(e) => setPicked(e.target.checked ? [...picked, a.value] : picked.filter((v) => v !== a.value))} />
+          ))}
+        </div>
+        <p className="tiny muted" style={{ margin: 0 }}>Staff never see billing, the domain, taxes, developer keys or the audit log. Pages they cannot open are hidden from their menu.</p>
+      </div>
+    </Modal>
+  );
 }
 
 interface TeamData {
@@ -53,6 +80,7 @@ export function Team() {
     },
   });
   const change = useAdminMutation<{ id: string; role: string }>((v) => ({ path: `/admin/team/${v.id}`, method: 'PATCH', body: { role: v.role } }), { success: 'Role updated', invalidate: ['team'] });
+  const [editing, setEditing] = useState<Member | null>(null);
   const remove = useAdminMutation<string>((id) => ({ path: `/admin/team/${id}`, method: 'DELETE' }), { success: 'Removed from the team', invalidate: ['team'], onSuccess: () => setRemoving(null) });
 
   if (isPending || !data) return <PageLoader />;
@@ -108,10 +136,19 @@ export function Team() {
                 </select>
               ),
           },
+          {
+            key: 'permissions', header: 'Can open', render: (m) => m.role !== 'staff' ? <span className="small muted">Everything</span> : (
+              <span className="cluster" style={{ '--cluster-gap': '6px' } as React.CSSProperties}>
+                <span className="small">{m.permissions ? (m.permissions.length ? m.permissions.map((p) => AREAS.find((a) => a.value === p)?.label.split(',')[0] ?? p).join(', ') : 'Nothing') : 'Everything staff can use'}</span>
+                {isAdmin && <Button size="sm" variant="ghost" onClick={() => setEditing(m)}>Change</Button>}
+              </span>
+            ),
+          },
           { key: 'added_at', header: 'Added', render: (m) => <span className="small">{date(m.added_at)}</span> },
           { key: 'actions', header: '', align: 'right', render: (m) => (isAdmin && m.role !== 'owner' && m.id !== profile?.id ? <Button size="sm" variant="ghost" icon="trash" onClick={() => setRemoving(m)}>Remove</Button> : null) },
         ]}
       />
+      <AccessDialog member={editing} onClose={() => setEditing(null)} />
       <div className="team-roles">
         {ROLE_HELP.map((r) => (
           <div key={r.role} className="card team-role">

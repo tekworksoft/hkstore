@@ -881,3 +881,4 @@
 .dev-endpoints { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 6px; }
 .dev-endpoint { display: grid; grid-template-columns: 62px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; }
 @media (max-width: 720px) { .dev-row { grid-template-columns: auto minmax(0, 1fr); } .dev-row > .cluster, .dev-row > .btn { grid-column: 1 / -1; } }
+.access-areas[data-disabled] { opacity: .55; }

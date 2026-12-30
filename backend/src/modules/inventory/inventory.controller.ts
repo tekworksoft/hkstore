@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query } from '@nestj
 import { ApiBearerAuth, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsInt, IsOptional, IsString, Length, Max, Min } from 'class-validator';
-import { AuthUser, CurrentUser, StaffOnly } from '../../common/auth/auth.decorators';
+import { AuthUser, CurrentUser, StaffOnly, InArea } from '../../common/auth/auth.decorators';
 import { PageQueryDto } from '../../common/http/pagination';
 import { CurrentStore, StoreContext } from '../../common/store/store-context';
 import { InventoryService } from './inventory.service';
@@ -20,6 +20,7 @@ class AdjustStockDto {
 @ApiTags('admin:inventory')
 @ApiBearerAuth()
 @StaffOnly()
+@InArea('products')
 @Controller('admin/inventory')
 export class InventoryController {
   constructor(private readonly inventory: InventoryService) {}

@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Query, Req } from '
 import { ApiBearerAuth, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import { IsIn, IsOptional, IsString, IsUUID, Length, ValidateIf } from 'class-validator';
 import { Request } from 'express';
-import { AuthUser, CurrentUser, StaffOnly } from '../../common/auth/auth.decorators';
+import { AuthUser, CurrentUser, StaffOnly, InArea } from '../../common/auth/auth.decorators';
 import { PageQueryDto } from '../../common/http/pagination';
 import { clientIp } from '../../common/http/request-context';
 import { CurrentStore, StoreContext } from '../../common/store/store-context';
@@ -24,6 +24,7 @@ class UpdateCustomerDto {
 @ApiTags('admin:customers')
 @ApiBearerAuth()
 @StaffOnly()
+@InArea('customers')
 @Controller('admin/customers')
 export class AdminCustomersController {
   constructor(private readonly customers: CustomersService) {}

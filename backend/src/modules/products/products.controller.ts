@@ -5,7 +5,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import { Request, Response } from 'express';
 import { memoryStorage } from 'multer';
-import { AuthUser, CurrentUser, StaffOnly } from '../../common/auth/auth.decorators';
+import { AuthUser, CurrentUser, StaffOnly, InArea } from '../../common/auth/auth.decorators';
 import { clientIp } from '../../common/http/request-context';
 import { toCsv } from '../../common/utils/csv';
 import { CurrentStore, StoreContext } from '../../common/store/store-context';
@@ -24,6 +24,7 @@ const csvUpload = FileInterceptor('file', { storage: memoryStorage(), limits: { 
 @ApiTags('admin:products')
 @ApiBearerAuth()
 @StaffOnly()
+@InArea('products')
 @Controller('admin/products')
 export class ProductsController {
   constructor(private readonly products: ProductsService) {}

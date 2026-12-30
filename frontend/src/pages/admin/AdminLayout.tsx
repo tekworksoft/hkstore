@@ -8,6 +8,8 @@ import { Icon, IconName } from '@/components/ui/Icon';
 import { ButtonLink } from '@/components/ui/Button';
 import { api } from '@/lib/api';
 import { activeStore, storefrontUrl, useActiveStore } from '@/lib/tenant';
+import { areaForPath, canOpen } from '@/lib/areas';
+import { useStaffAccess } from './shared';
 import { useStore } from '@/providers/StoreProvider';
 import { useAuth } from '@/providers/AuthProvider';
 import { useTheme } from '@/providers/ThemeProvider';
@@ -77,6 +79,8 @@ export function AdminLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const slug = useActiveStore();
+  const { permissions } = useStaffAccess();
+  const blocked = !canOpen(permissions, areaForPath(location.pathname));
   const { store, settings } = useStore();
   const [open, setOpen] = useState(false);
   const notifications = useQuery({
@@ -123,10 +127,10 @@ export function AdminLayout() {
           </select>
         )}
         <nav className="admin-nav">
-          {NAV.map((group) => (
+          {NAV.filter((group) => group.items.some((i) => (!i.adminOnly || isAdmin) && canOpen(permissions, areaForPath(i.to)))).map((group) => (
             <div key={group.label}>
               <div className="admin-nav-label">{group.label}</div>
-              {group.items.filter((i) => !i.adminOnly || isAdmin).map((item) => (
+              {group.items.filter((i) => (!i.adminOnly || isAdmin) && canOpen(permissions, areaForPath(i.to))).map((item) => (
                 <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => (isActive ? 'active' : '')}>
                   <Icon name={item.icon} size={18} />
                   {item.label}
@@ -196,7 +200,7 @@ export function AdminLayout() {
               {isAdmin && store.status !== 'pending_review' && <Link to="/admin/billing" className="btn btn-sm btn-accent">Go to billing</Link>}
             </div>
           )}
-          <AnimatedOutlet />
+          {blocked ? <EmptyState icon="lock" title="You do not have access to this page">Ask the store owner to give you access on the Team page.</EmptyState> : <AnimatedOutlet />}
         </main>
       </div>
     </div>
