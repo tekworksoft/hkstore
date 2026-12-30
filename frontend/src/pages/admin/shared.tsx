@@ -6,6 +6,9 @@ import { useToast } from '@/components/ui/Feedback';
 import { Icon } from '@/components/ui/Icon';
 import { api, RequestOptions } from '@/lib/api';
 import { Page } from '@/lib/types';
+import { AreaKey, canOpen } from '@/lib/areas';
+import { useActiveStore } from '@/lib/tenant';
+import { useAuth } from '@/providers/AuthProvider';
 
 export function AdminPageHead({ title, description, actions, back }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; back?: ReactNode }) {
   return (
@@ -101,3 +104,10 @@ export function useOptions(endpoint: string, labelKey = 'name') {
 }
 
 export const statusOptions = (values: string[]) => values.map((v) => ({ value: v, label: v.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) }));
+
+export function useStaffAccess() {
+  const { isAdmin, profile } = useAuth();
+  const slug = useActiveStore();
+  const permissions = isAdmin ? null : profile?.stores.find((s) => s.slug === slug)?.permissions ?? null;
+  return { permissions, can: (area: AreaKey) => canOpen(permissions, area) };
+}

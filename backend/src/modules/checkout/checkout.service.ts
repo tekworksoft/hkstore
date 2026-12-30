@@ -11,6 +11,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { OrdersService } from '../orders/orders.service';
 import { GatewayRegistry } from '../payments/gateway.registry';
 import { PricingService } from '../pricing/pricing.service';
+import { DevelopersService } from '../developers/developers.service';
 import { PlaceOrderDto, QuoteDto } from './checkout.dto';
 import { paymentMethodsFor, StorePaymentSettings } from '../orders/store-payments';
 
@@ -29,6 +30,7 @@ export class CheckoutService {
     private readonly notifications: NotificationsService,
     private readonly settings: SettingsService,
     private readonly config: AppConfig,
+    private readonly developers: DevelopersService,
   ) {}
 
   async options(store: StoreContext) {
@@ -146,6 +148,7 @@ export class CheckoutService {
       await this.email.notifyStoreAdmins(storeId, 'admin_new_order', payload, tx);
       await this.notifications.notify({ storeId, audience: 'admin', type: 'new_order', title: `New order #${order.number}`, body: `${email} · ${payload.total}`, link: `orders/${order.id}` }, tx);
       await this.notifications.notify({ storeId, userId: identity.user?.id, type: 'order', title: `Order #${order.number} received`, link: `/account/orders/${order.id}` }, tx);
+      await this.developers.emitOrder(tx, 'order.created', order.id);
       return order;
     });
 

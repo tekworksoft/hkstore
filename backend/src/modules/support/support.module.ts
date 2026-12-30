@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestj
 import { Throttle } from '@nestjs/throttler';
 import { Transform, Type } from 'class-transformer';
 import { IsBoolean, IsEmail, IsIn, IsInt, IsOptional, IsString, Length, Min } from 'class-validator';
-import { AuthUser, CurrentUser, OptionalAuth, StaffOnly } from '../../common/auth/auth.decorators';
+import { AuthUser, CurrentUser, OptionalAuth, StaffOnly, InArea } from '../../common/auth/auth.decorators';
 import { DatabaseService } from '../../common/database/database.service';
 import { QueryBuilder } from '../../common/database/sql';
 import { pageWindow, PageQueryDto, toPage } from '../../common/http/pagination';
@@ -155,6 +155,7 @@ export class SupportController {
 @ApiTags('admin:support')
 @ApiBearerAuth()
 @StaffOnly()
+@InArea('messages')
 @Controller('admin/support')
 export class AdminSupportController {
   constructor(private readonly support: SupportService) {}

@@ -46,7 +46,14 @@ export class SeoController {
   async health() {
     const started = Date.now();
     await this.db.one('select 1 as ok');
-    return { status: 'ok', database: 'ok', latencyMs: Date.now() - started, time: new Date().toISOString() };
+    const latencyMs = Date.now() - started;
+    const queues = await this.db.one<{ emails_waiting: number; oldest_email_minutes: number | null; webhooks_waiting: number }>(
+      `select (select count(*)::int from email_outbox where status = 'queued' and send_after <= now()) as emails_waiting,
+         (select floor(extract(epoch from now() - min(send_after)) / 60)::int from email_outbox where status = 'queued' and send_after <= now()) as oldest_email_minutes,
+         (select count(*)::int from webhook_deliveries where status = 'pending' and next_attempt_at <= now()) as webhooks_waiting`,
+    );
+    const stalled = (queues.oldest_email_minutes ?? 0) > 60;
+    return { status: stalled ? 'degraded' : 'ok', database: 'ok', latencyMs, queues, time: new Date().toISOString() };
   }
 }
 

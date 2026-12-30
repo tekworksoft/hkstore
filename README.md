@@ -9,7 +9,7 @@ A complete, self-hosted e-commerce platform: a premium React storefront, a mini-
 | `frontend/` | React 19 + TypeScript + Vite, React Router 7, TanStack Query. Custom design system, no UI framework. |
 | `backend/` | NestJS 11 + TypeScript, `pg`, class-validator, Swagger, Helmet, throttling, Jest. |
 | `supabase/` | Migrations (schema, functions, RLS, storage), seed data, local bootstrap for testing. |
-| `docs/` | [Brand](docs/BRAND.md) · [Architecture](docs/ARCHITECTURE.md) · [Deployment & DNS](docs/DEPLOYMENT.md) · [Payments](docs/PAYMENTS.md) · [Testing](docs/TESTING.md) |
+| `docs/` | [Brand](docs/BRAND.md) · [Architecture](docs/ARCHITECTURE.md) · [Deployment & DNS](docs/DEPLOYMENT.md) · [Payments](docs/PAYMENTS.md) · [Testing](docs/TESTING.md) · [Adding products](docs/PRODUCTS.md) · [Operations runbook](docs/OPERATIONS.md) · [Launch checklist](docs/LAUNCH.md) |
 
 ## Features
 

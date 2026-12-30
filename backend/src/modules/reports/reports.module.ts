@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestj
 import { Throttle } from '@nestjs/throttler';
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, IsUUID, Matches, Max, Min } from 'class-validator';
-import { AuthUser, CurrentUser, OptionalAuth, StaffOnly } from '../../common/auth/auth.decorators';
+import { AuthUser, CurrentUser, OptionalAuth, StaffOnly, InArea } from '../../common/auth/auth.decorators';
 import { DatabaseService } from '../../common/database/database.service';
 import { CurrentStore, StoreContext } from '../../common/store/store-context';
 import { InventoryService } from '../inventory/inventory.service';
@@ -181,6 +181,7 @@ export class ReportsService {
 @ApiTags('admin:reports')
 @ApiBearerAuth()
 @StaffOnly()
+@InArea('reports')
 @Controller('admin/reports')
 export class ReportsController {
   constructor(private readonly reports: ReportsService) {}

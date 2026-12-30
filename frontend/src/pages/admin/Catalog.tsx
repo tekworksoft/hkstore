@@ -156,6 +156,7 @@ export function Products() {
           <>
             <Button variant="outline" icon="download" onClick={() => downloadFile('/admin/products/export', 'products.csv')}>Export</Button>
             <Button variant="outline" icon="upload" onClick={() => setImporting(true)}>Import</Button>
+            <ButtonLink variant="outline" icon="list" to="/admin/products/bulk">Add many</ButtonLink>
             <Button variant="outline" icon="sparkle" onClick={() => setQuickAdd(true)}>Quick add</Button>
             <ButtonLink to="/admin/products/new" icon="plus">Add product</ButtonLink>
           </>
@@ -181,6 +182,7 @@ export function Products() {
             </select>
           )}
           <Button size="sm" disabled={!action || (needsTarget && !target)} loading={bulk.isPending} onClick={() => (action === 'delete' ? setConfirmDelete(true) : bulk.mutate())}>Apply</Button>
+          <Button size="sm" variant="outline" icon="grid" onClick={() => navigate(`/admin/products/labels?ids=${[...selected].join(',')}`)}>Print labels</Button>
           <Button size="sm" onClick={() => setSelected(new Set())}>Clear</Button>
         </div>
       )}
@@ -240,6 +242,7 @@ interface VariantForm {
   price: number | null;
   compareAtPrice: number | null;
   costPrice?: number | null;
+  barcode?: string | null;
   stock: number;
   lowStockThreshold: number;
   isActive: boolean;
@@ -426,7 +429,7 @@ export function ProductEditor() {
   const { data, isPending, error, refetch } = useQuery({ queryKey: ['admin', 'product', id], queryFn: () => api<Record<string, any>>(`/admin/products/${id}`), enabled: !isNew });
   const [values, setValues] = useState<FormValues>({ status: 'draft', price: 0, tags: [], isFeatured: false, isBestseller: false });
   const [optionDefs, setOptionDefs] = useState<{ name: string; values: string[] }[]>([]);
-  const [variants, setVariants] = useState<VariantForm[]>([{ sku: '', options: {}, price: null, compareAtPrice: null, stock: 0, lowStockThreshold: 5, isActive: true }]);
+  const [variants, setVariants] = useState<VariantForm[]>(() => [{ sku: '', options: {}, price: null, compareAtPrice: null, stock: 0, lowStockThreshold: 5, isActive: true, barcode: new URLSearchParams(window.location.search).get('barcode') ?? '' }]);
   const [collectionIds, setCollectionIds] = useState<string[]>([]);
   const [pendingUrls, setPendingUrls] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
@@ -439,7 +442,7 @@ export function ProductEditor() {
       tags: data.tags, status: data.status, isFeatured: data.is_featured, isBestseller: data.is_bestseller, slug: data.slug, seoTitle: data.seo_title, seoDescription: data.seo_description,
     });
     setOptionDefs((data.option_names as string[]).map((name) => ({ name, values: [...new Set((data.variants as any[]).map((v) => v.options[name]).filter(Boolean))] as string[] })));
-    setVariants((data.variants as any[]).map((v) => ({ id: v.id, sku: v.sku, title: v.title, options: v.options, price: v.price, compareAtPrice: v.compare_at_price, costPrice: v.cost_price === null || v.cost_price === undefined ? null : Number(v.cost_price), stock: v.stock, lowStockThreshold: v.low_stock_threshold, isActive: v.is_active })));
+    setVariants((data.variants as any[]).map((v) => ({ id: v.id, sku: v.sku, title: v.title, options: v.options, price: v.price, compareAtPrice: v.compare_at_price, costPrice: v.cost_price === null || v.cost_price === undefined ? null : Number(v.cost_price), barcode: v.barcode ?? '', stock: v.stock, lowStockThreshold: v.low_stock_threshold, isActive: v.is_active })));
     setCollectionIds(data.collection_ids);
   }, [data]);
 
@@ -489,7 +492,7 @@ export function ProductEditor() {
         optionNames: optionDefs.filter((o) => o.name && o.values.length).map((o) => o.name),
         collectionIds,
         ...(isNew && pendingUrls.length ? { imageUrls: pendingUrls } : {}),
-        variants: filled.map((v) => ({ ...v, title: Object.values(v.options).join(' / ') || 'Default' })),
+        variants: filled.map((v) => ({ ...v, barcode: v.barcode?.trim() || null, title: Object.values(v.options).join(' / ') || 'Default' })),
       };
       const saved = await api<{ id: string }>(isNew ? '/admin/products' : `/admin/products/${id}`, { method: isNew ? 'POST' : 'PATCH', body });
       queryClient.invalidateQueries({ queryKey: ['admin'] });
@@ -575,13 +578,14 @@ export function ProductEditor() {
             <div className="table-wrap">
               <table className="table variant-table">
                 <thead>
-                  <tr><th>Variant</th><th>SKU</th><th>Price</th>{multi && <th>Cost</th>}<th>Stock</th><th>Alert at</th><th>Active</th><th /></tr>
+                  <tr><th>Variant</th><th>SKU</th><th>Barcode</th><th>Price</th>{multi && <th>Cost</th>}<th>Stock</th><th>Alert at</th><th>Active</th><th /></tr>
                 </thead>
                 <tbody>
                   {variants.map((v, i) => (
                     <tr key={v.id ?? i}>
                       <td className="small" style={{ fontWeight: 600 }}>{Object.values(v.options).join(' / ') || 'Default'}</td>
                       <td><input className="input input-sm mono" aria-label="SKU" value={v.sku} onChange={(e) => setVariant(i, { sku: e.target.value })} /></td>
+                      <td><input className="input input-sm mono" aria-label="Barcode" placeholder="Scan or type" value={v.barcode ?? ''} onChange={(e) => setVariant(i, { barcode: e.target.value.trim() })} /></td>
                       <td><input className="input input-sm" aria-label="Variant price" type="number" min={0} step={0.01} placeholder={String(values.price ?? '')} value={v.price ?? ''} onChange={(e) => setVariant(i, { price: e.target.value === '' ? null : Number(e.target.value) })} /></td>
                       {multi && <td><input className="input input-sm" aria-label="Variant cost" type="number" min={0} step={0.01} placeholder="—" value={v.costPrice ?? ''} onChange={(e) => setVariant(i, { costPrice: e.target.value === '' ? null : Number(e.target.value) })} /></td>}
                       <td><input className="input input-sm" aria-label="Stock" type="number" min={0} value={v.stock} onChange={(e) => setVariant(i, { stock: Math.max(0, Number(e.target.value)) })} /></td>
@@ -593,7 +597,7 @@ export function ProductEditor() {
                 </tbody>
               </table>
             </div>
-            <p className="tiny muted">Leave a variant price empty to use the product price. Stock changes are recorded in the inventory history.</p>
+            <p className="tiny muted">Leave a variant price empty to use the product price. Barcode is the code printed on the item or your own; leave it empty and labels use the SKU. Stock changes are recorded in the inventory history.</p>
           </div>
           <div className="card">
             <h2 className="card-title">Search engine listing</h2>

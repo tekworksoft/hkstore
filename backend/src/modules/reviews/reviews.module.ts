@@ -4,7 +4,7 @@ import { Throttle } from '@nestjs/throttler';
 import { IsIn, IsInt, IsOptional, IsString, Length, Max, MaxLength, Min } from 'class-validator';
 import { Request } from 'express';
 import { AuditService } from '../../common/audit/audit.service';
-import { AuthUser, CurrentUser, StaffOnly } from '../../common/auth/auth.decorators';
+import { AuthUser, CurrentUser, StaffOnly, InArea } from '../../common/auth/auth.decorators';
 import { DatabaseService } from '../../common/database/database.service';
 import { QueryBuilder } from '../../common/database/sql';
 import { pageWindow, PageQueryDto, toPage } from '../../common/http/pagination';
@@ -98,6 +98,7 @@ export class CustomerReviewsController {
 @ApiTags('admin:reviews')
 @ApiBearerAuth()
 @StaffOnly()
+@InArea('products')
 @Controller('admin/reviews')
 export class AdminReviewsController {
   constructor(private readonly reviews: ReviewsService) {}

@@ -4,7 +4,7 @@ import { Type as TypeOf } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsInt, IsOptional, IsUUID, Max, Min, ValidateIf, ValidateNested } from 'class-validator';
 import { Request } from 'express';
 import { AuditService } from '../audit/audit.service';
-import { AuthUser, CurrentUser, Role, Roles, SuperAdminOnly } from '../auth/auth.decorators';
+import { Area, AuthUser, CurrentUser, InArea, Role, Roles, SuperAdminOnly } from '../auth/auth.decorators';
 import { OptionalStore, StoreContext } from '../store/store-context';
 import { DatabaseService } from '../database/database.service';
 import { ident, insertSql, pickColumns, QueryBuilder, updateSql } from '../database/sql';
@@ -28,6 +28,7 @@ export interface CrudConfig {
   slugFrom?: string;
   platform?: boolean;
   reorder?: 'flat' | 'tree';
+  area?: Area;
 }
 
 export class ReorderItemDto {
@@ -158,6 +159,7 @@ export function createCrudController(config: CrudConfig): Type<unknown> {
   @ApiTags(`${config.platform ? 'platform' : 'admin'}:${config.path}`)
   @ApiBearerAuth()
   @access
+  @(config.area ? InArea(config.area) : () => undefined)
   @Controller(`${config.platform ? 'platform' : 'admin'}/${config.path}`)
   class GeneratedCrudController {
     constructor(readonly crud: CrudService) {}

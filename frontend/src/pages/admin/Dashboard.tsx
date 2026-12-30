@@ -8,7 +8,7 @@ import { api } from '@/lib/api';
 import { date, money, number } from '@/lib/format';
 import { Page } from '@/lib/types';
 import { GettingStarted } from './GettingStarted';
-import { AdminPageHead } from './shared';
+import { AdminPageHead, useStaffAccess } from './shared';
 import { useAuth } from '@/providers/AuthProvider';
 import { Greeting } from '@/components/ui/Greeting';
 import { useStore } from '@/providers/StoreProvider';
@@ -26,7 +26,8 @@ interface Summary {
 }
 
 function useReport<T>(path: string, days: number) {
-  return useQuery({ queryKey: ['admin', 'reports', path, days], queryFn: () => api<T>(`/admin/reports/${path}`, { query: { days } }) });
+  const { can } = useStaffAccess();
+  return useQuery({ queryKey: ['admin', 'reports', path, days], queryFn: () => api<T>(`/admin/reports/${path}`, { query: { days } }), enabled: can('reports') });
 }
 
 function RangePicker({ days, onChange }: { days: number; onChange: (d: number) => void }) {

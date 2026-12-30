@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import { AppConfig } from '../../config/app-config';
 import { AuditService } from '../../common/audit/audit.service';
-import { AuthUser } from '../../common/auth/auth.decorators';
+import { AREAS, AuthUser } from '../../common/auth/auth.decorators';
 import { AuthGuard } from '../../common/auth/auth.guard';
 import { DatabaseService } from '../../common/database/database.service';
 import { insertSql, pickColumns, QueryBuilder, updateSql } from '../../common/database/sql';
@@ -48,7 +48,7 @@ export class CustomersService {
     const [members, seats] = await Promise.all([
       this.db.many(
         `select p.id, p.email::text as email, p.full_name, m.created_at as added_at,
-           case when s.owner_id = p.id then 'owner' when m.role = 'owner' then 'admin' else 'staff' end as role
+           case when s.owner_id = p.id then 'owner' when m.role = 'owner' then 'admin' else 'staff' end as role, m.permissions
          from store_members m join profiles p on p.id = m.user_id join stores s on s.id = m.store_id
          where m.store_id = $1 order by (s.owner_id = p.id) desc, m.created_at`,
         [store.id],
@@ -94,6 +94,16 @@ export class CustomersService {
     return this.team(store);
   }
 
+  async updatePermissions(store: StoreContext, userId: string, permissions: string[] | null, actor: AuthUser, ip: string | null) {
+    const clean = permissions === null ? null : [...new Set(permissions)].filter((p) => (AREAS as readonly string[]).includes(p));
+    const member = await this.db.one<{ role: string }>(`select role from store_members where store_id = $1 and user_id = $2`, [store.id, userId], 'Team member');
+    if (userId === store.ownerId || member.role === 'owner') throw new BadRequestException('Admins can always open every part of the dashboard.');
+    await this.db.exec(`update store_members set permissions = $3 where store_id = $1 and user_id = $2`, [store.id, userId, clean]);
+    this.guard.invalidate(userId);
+    await this.audit.log({ storeId: store.id, actorId: actor.id, action: 'team_permissions', entity: 'Member', entityId: userId, data: { permissions: clean }, ip });
+    return this.team(store);
+  }
+
   async removeMember(store: StoreContext, userId: string, actor: AuthUser, ip: string | null) {
     if (userId === store.ownerId) throw new ForbiddenException('The store owner cannot be removed.');
     await this.db.one(`delete from store_members where store_id = $1 and user_id = $2 returning user_id`, [store.id, userId], 'Team member');
@@ -118,7 +128,7 @@ export class CustomersService {
       if (claimed) await this.email.enqueue('welcome', { email: profile.email, name: profile.full_name }, { name: profile.full_name?.split(' ')[0] || 'there' }, this.db, store.id);
     }
     const stores = await this.db.many(
-      `select s.id, s.slug, s.name, s.status, m.role, s.owner_id = m.user_id as is_owner from store_members m join stores s on s.id = m.store_id where m.user_id = $1 order by s.created_at`,
+      `select s.id, s.slug, s.name, s.status, m.role, s.owner_id = m.user_id as is_owner, m.permissions from store_members m join stores s on s.id = m.store_id where m.user_id = $1 order by s.created_at`,
       [user.id],
     );
     const { welcomed_at, ...rest } = profile;

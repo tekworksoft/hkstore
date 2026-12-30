@@ -13,6 +13,7 @@ export class VariantDto {
   @ApiPropertyOptional() @IsOptional() @ValidateIf((_, v) => v !== null) @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) price?: number | null;
   @ApiPropertyOptional() @IsOptional() @ValidateIf((_, v) => v !== null) @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) compareAtPrice?: number | null;
   @ApiPropertyOptional({ description: 'What one item costs you. Never shown to customers.' }) @IsOptional() @ValidateIf((_, v) => v !== null) @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) costPrice?: number | null;
+  @ApiPropertyOptional({ description: 'The barcode printed on the item (EAN, UPC or your own code).' }) @IsOptional() @ValidateIf((_, v) => v !== null) @Matches(/^[A-Za-z0-9._/+-]{3,64}$/, { message: 'A barcode can only use letters, numbers and . _ / + -' }) barcode?: string | null;
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) @Max(1_000_000) stock?: number;
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) lowStockThreshold?: number;
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) weightGrams?: number;

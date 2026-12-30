@@ -87,7 +87,8 @@ describe('Commerce flow (e2e)', () => {
   const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 
   it('serves health, bootstrap and sitemap', async () => {
-    await http.get('/health').expect(200);
+    const health = await http.get('/health').expect(200);
+    expect(health.body).toMatchObject({ status: expect.stringMatching(/^(ok|degraded)$/), database: 'ok', queues: { emails_waiting: expect.any(Number), webhooks_waiting: expect.any(Number) } });
     const boot = await http.get('/store/bootstrap').expect(200);
     expect(boot.body.settings.store.name).toBe('Halkon');
     expect(boot.body.categories.length).toBeGreaterThan(5);

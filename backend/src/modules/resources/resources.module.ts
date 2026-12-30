@@ -6,7 +6,7 @@ const common = { sortable: { name: 'name', created: 'created_at', updated: 'upda
 
 export const RESOURCES: CrudConfig[] = [
   {
-    path: 'categories', table: 'categories', entity: 'Category', slugFrom: 'name',
+    area: 'products', path: 'categories', table: 'categories', entity: 'Category', slugFrom: 'name',
     columns: ['name', 'slug', 'parent_id', 'description', 'image_url', 'sort_order', 'is_active', 'seo_title', 'seo_description'],
     createDto: dto.CategoryDto, updateDto: dto.UpdateCategoryDto,
     searchColumns: ['name', 'slug'], filters: { parentId: 'parent_id', isActive: 'is_active' },
@@ -14,7 +14,7 @@ export const RESOURCES: CrudConfig[] = [
     sortable: { ...common.sortable, sort: 'sort_order' }, defaultOrder: 'sort_order asc, name asc', reorder: 'tree',
   },
   {
-    path: 'collections', table: 'collections', entity: 'Collection', slugFrom: 'title',
+    area: 'products', path: 'collections', table: 'collections', entity: 'Collection', slugFrom: 'title',
     columns: ['title', 'slug', 'description', 'image_url', 'is_featured', 'is_active', 'sort_order', 'seo_title', 'seo_description'],
     createDto: dto.CollectionDto, updateDto: dto.UpdateCollectionDto,
     searchColumns: ['title', 'slug'], filters: { isFeatured: 'is_featured' },
@@ -22,14 +22,14 @@ export const RESOURCES: CrudConfig[] = [
     sortable: { title: 'title', sort: 'sort_order', created: 'created_at' }, defaultOrder: 'sort_order asc, title asc',
   },
   {
-    path: 'discounts', table: 'discounts', entity: 'Discount',
+    area: 'marketing', path: 'discounts', table: 'discounts', entity: 'Discount',
     columns: ['code', 'description', 'type', 'value', 'min_subtotal', 'starts_at', 'ends_at', 'usage_limit', 'per_customer_limit', 'is_active'],
     createDto: dto.DiscountDto, updateDto: dto.UpdateDiscountDto,
     searchColumns: ['code', 'description'], filters: { type: 'type', isActive: 'is_active' },
     sortable: { code: 'code', usage: 'usage_count', created: 'created_at' }, defaultOrder: 'created_at desc',
   },
   {
-    path: 'shipping-methods', table: 'shipping_methods', entity: 'Shipping method',
+    area: 'orders', path: 'shipping-methods', table: 'shipping_methods', entity: 'Shipping method',
     columns: ['name', 'description', 'rate', 'free_over', 'min_days', 'max_days', 'countries', 'is_active', 'sort_order'],
     createDto: dto.ShippingMethodDto, updateDto: dto.UpdateShippingMethodDto,
     searchColumns: ['name'], sortable: { ...common.sortable, rate: 'rate', sort: 'sort_order' }, defaultOrder: 'sort_order asc',
@@ -42,14 +42,14 @@ export const RESOURCES: CrudConfig[] = [
     sortable: { ...common.sortable, country: 'country', rate: 'rate' }, defaultOrder: 'country asc, region asc nulls first',
   },
   {
-    path: 'banners', table: 'banners', entity: 'Banner',
+    area: 'marketing', path: 'banners', table: 'banners', entity: 'Banner',
     columns: ['title', 'subtitle', 'image_url', 'link_url', 'cta_label', 'placement', 'theme', 'sort_order', 'is_active', 'starts_at', 'ends_at'],
     createDto: dto.BannerDto, updateDto: dto.UpdateBannerDto,
     searchColumns: ['title'], filters: { placement: 'placement' },
     sortable: { title: 'title', sort: 'sort_order', created: 'created_at' }, defaultOrder: 'placement asc, sort_order asc',
   },
   {
-    path: 'customer-groups', table: 'customer_groups', entity: 'Customer group',
+    area: 'customers', path: 'customer-groups', table: 'customer_groups', entity: 'Customer group',
     columns: ['name', 'description', 'discount_percent'],
     createDto: dto.CustomerGroupDto, updateDto: dto.UpdateCustomerGroupDto,
     searchColumns: ['name'],

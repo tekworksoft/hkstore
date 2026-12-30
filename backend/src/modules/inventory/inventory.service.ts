@@ -49,7 +49,7 @@ export class InventoryService {
     });
   }
 
-  async set(storeId: string, variantId: string, stock: number, reason: string, actorId: string) {
+  async set(storeId: string, variantId: string, stock: number, reason: string, actorId: string | null) {
     return this.db.transaction(async (tx) => {
       const current = await tx.one<{ stock: number }>(`select stock from product_variants where id = $1 and store_id = $2 for update`, [variantId, storeId], 'Variant');
       if (current.stock === stock) return current;

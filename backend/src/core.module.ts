@@ -7,9 +7,10 @@ import { PlatformSettingsService, SettingsService } from './modules/content/sett
 import { BrevoClient } from './modules/email/brevo.client';
 import { EmailService } from './modules/email/email.service';
 import { StorageService } from './modules/media/storage.service';
+import { DevelopersService } from './modules/developers/developers.service';
 import { NotificationsService } from './modules/notifications/notifications.service';
 
-const shared = [AuditService, TokenVerifier, StoreResolver, AuthGuard, SettingsService, PlatformSettingsService, BrevoClient, EmailService, StorageService, NotificationsService];
+const shared = [DevelopersService, AuditService, TokenVerifier, StoreResolver, AuthGuard, SettingsService, PlatformSettingsService, BrevoClient, EmailService, StorageService, NotificationsService];
 
 @Global()
 @Module({ providers: shared, exports: shared })

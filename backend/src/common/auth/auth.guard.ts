@@ -3,7 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { Request } from 'express';
 import { DatabaseService } from '../database/database.service';
 import { OPEN_STORE_KEY, StoreContext, StoreResolver } from '../store/store-context';
-import { ACCESS_KEY, AuthUser, PLATFORM_KEY, Role, ROLES_KEY } from './auth.decorators';
+import { ACCESS_KEY, Area, AREA_KEY, AREA_LABELS, AuthUser, PLATFORM_KEY, Role, ROLES_KEY } from './auth.decorators';
 import { TokenVerifier } from './token-verifier.service';
 
 const CACHE_TTL_MS = 30_000;
@@ -37,6 +37,7 @@ export class AuthGuard implements CanActivate {
     const roles = this.reflector.getAllAndOverride<Role[] | undefined>(ROLES_KEY, targets);
     const platformOnly = this.reflector.getAllAndOverride<boolean | undefined>(PLATFORM_KEY, targets);
     const requiresOpen = this.reflector.getAllAndOverride<boolean | undefined>(OPEN_STORE_KEY, targets);
+    const area = this.reflector.getAllAndOverride<Area | undefined>(AREA_KEY, targets);
     const req = context.switchToHttp().getRequest<GuardedRequest>();
 
     req.store = (await this.stores.fromRequest(req)) ?? undefined;
@@ -58,6 +59,9 @@ export class AuthGuard implements CanActivate {
     if (roles?.length) {
       if (!req.store) throw new BadRequestException('Choose a store first.');
       if (!user || !roles.includes(user.role)) throw new ForbiddenException('You do not have permission to perform this action.');
+      if (area && user.role === 'staff' && user.permissions && !user.permissions.includes(area)) {
+        throw new ForbiddenException(`The store owner has not given you access to ${AREA_LABELS[area]}.`);
+      }
     }
     if (requiresOpen && req.store && req.store.status !== 'active' && !(user && (user.role === 'admin' || user.role === 'staff'))) {
       throw new HttpException({ statusCode: 423, error: 'StoreClosed', message: 'This store is not open yet.', details: { status: req.store.status, name: req.store.name } }, 423 as HttpStatus);
@@ -79,7 +83,7 @@ export class AuthGuard implements CanActivate {
 
   private async resolveUser(token: string, store?: StoreContext): Promise<AuthUser> {
     const identity = await this.identity(token);
-    const membership = store ? await this.membership(store.id, identity.id) : { storeRole: null, groupId: null, status: 'active' as const };
+    const membership = store ? await this.membership(store.id, identity.id) : { storeRole: null, groupId: null, status: 'active' as const, permissions: null };
     const superAdmin = identity.platformRole === 'super_admin';
     const role: Role = superAdmin || membership.storeRole === 'owner' ? 'admin' : membership.storeRole === 'staff' ? 'staff' : 'customer';
     const status = identity.status === 'active' && (membership.status === 'active' || role !== 'customer') ? 'active' : 'suspended';
@@ -132,13 +136,14 @@ export class AuthGuard implements CanActivate {
     const key = `${storeId}:${userId}`;
     const cached = this.memberships.get(key);
     if (cached && cached.expires > Date.now()) return cached.value;
-    const row = await this.db.one<{ storeRole: 'owner' | 'staff' | null; groupId: string | null; status: 'active' | 'suspended' }>(
+    const row = await this.db.one<{ storeRole: 'owner' | 'staff' | null; groupId: string | null; status: 'active' | 'suspended'; permissions: string[] | null }>(
       `with customer as (
          insert into store_customers (store_id, user_id) values ($1, $2)
          on conflict (store_id, user_id) do update set store_id = excluded.store_id
          returning group_id, status
        )
        select (select role from store_members where store_id = $1 and user_id = $2) as "storeRole",
+         (select permissions from store_members where store_id = $1 and user_id = $2) as permissions,
          (select group_id from customer) as "groupId", (select status from customer) as status`,
       [storeId, userId],
     );

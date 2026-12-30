@@ -10,6 +10,7 @@ import { CartModule } from './modules/cart/cart.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { ContentModule } from './modules/content/content.module';
 import { CustomersModule } from './modules/customers/customers.module';
+import { DevelopersModule } from './modules/developers/developers.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
 import { OrdersModule } from './modules/orders/orders.module';
 import { PlatformModule } from './modules/platform/platform.module';
@@ -43,6 +44,7 @@ import { SupportModule } from './modules/support/support.module';
     SetupModule,
     ServicesModule,
     PlatformModule,
+    DevelopersModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: ThrottlerGuard },

@@ -1,5 +1,7 @@
 import { execFileSync } from 'child_process';
-import { randomUUID } from 'crypto';
+import { createHmac, randomUUID } from 'crypto';
+import { createServer } from 'http';
+import { AddressInfo } from 'net';
 import { join } from 'path';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
@@ -26,6 +28,8 @@ Object.assign(process.env, {
 
 import { PlatformService } from '../src/modules/platform/platform.service';
 import { CatalogService } from '../src/modules/catalog/catalog.service';
+import { DevelopersService } from '../src/modules/developers/developers.service';
+import { CartRemindersService } from '../src/modules/cart/cart-reminders.service';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/bootstrap';
 import { DatabaseService } from '../src/common/database/database.service';
@@ -259,6 +263,168 @@ describe('Multi-store platform (e2e)', () => {
     const after = await http.get(`/orders/by-token/${token}`).set('x-store-host', host).expect(200);
     expect(after.body.paymentAccounts).toEqual([]);
     await http.post(`/orders/by-token/${token}/receipt`).set('x-store-host', host).attach('file', receipt, { filename: 'r.png', contentType: 'image/png' }).expect(409);
+  });
+
+  it('gives developers API keys and signed webhooks for orders', async () => {
+    const received: { headers: Record<string, string | string[] | undefined>; body: string }[] = [];
+    const server = createServer((req, res) => {
+      let body = '';
+      req.on('data', (c) => (body += c));
+      req.on('end', () => {
+        received.push({ headers: req.headers, body });
+        res.writeHead(received.length === 1 ? 500 : 200).end('ok');
+      });
+    });
+    await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+    const port = (server.address() as AddressInfo).port;
+    try {
+      const as = (req: any) => req.set(auth(ownerToken)).set('x-store-slug', 'ali-fashion');
+      await http.get('/admin/developers/keys').set(auth(shopperToken)).set('x-store-slug', 'ali-fashion').expect(403);
+      const key = await as(http.post('/admin/developers/keys')).send({ name: 'Warehouse app', scopes: ['read_products', 'read_orders'] }).expect(201);
+      expect(key.body.key).toMatch(/^skh_live_/);
+      const listed = await as(http.get('/admin/developers/keys')).expect(200);
+      expect(JSON.stringify(listed.body)).not.toContain(key.body.key);
+      const hook = await as(http.post('/admin/developers/webhooks')).send({ url: `http://127.0.0.1:${port}/hooks`, events: ['order.created', 'order.paid'] }).expect(201);
+      expect(hook.body.secret).toMatch(/^whsec_/);
+
+      await http.get('/v1/products').expect(401);
+      await http.get('/v1/products').set('x-api-key', 'skh_live_wrongwrongwrongwrongwrong').expect(401);
+      const products = await http.get('/v1/products?pageSize=5').set('x-api-key', key.body.key).expect(200);
+      expect(products.body.items.length).toBeGreaterThan(0);
+      expect(products.body.items[0].variants[0]).toEqual(expect.objectContaining({ sku: expect.any(String), stock: expect.any(Number) }));
+      expect(JSON.stringify(products.body)).not.toContain('cost_price');
+      await http.patch(`/v1/variants/${products.body.items[0].variants[0].id}/stock`).set('x-api-key', key.body.key).send({ stock: 3 }).expect(403);
+
+      const product = await http.get('/catalog/products/lawn-suit').set('x-store-host', 'ali-fashion.storekholo.test').expect(200);
+      const cart = await http.post('/cart/items').set('x-store-host', 'ali-fashion.storekholo.test').send({ variantId: product.body.variants[0].id, quantity: 1 }).expect(201);
+      const options = await http.get('/checkout/options').set('x-store-host', 'ali-fashion.storekholo.test').expect(200);
+      const placed = await http.post('/checkout/orders').set('x-store-host', 'ali-fashion.storekholo.test').set('x-cart-token', cart.body.token)
+        .send({ email: 'api@example.com', shippingAddress: { fullName: 'Api Buyer', line1: 'House 1, Street 2', city: 'Lahore', postalCode: '54000', country: 'pk', phone: '+92 300 1111111' }, shippingMethodId: options.body.shippingMethods[0].id, paymentProvider: 'manual', paymentMethod: 'cod' })
+        .expect(201);
+      const orderId = placed.body.order.id;
+
+      const developers = app.get(DevelopersService);
+      expect(await developers.processDeliveries()).toBe(1);
+      expect(received).toHaveLength(1);
+      let deliveries = await as(http.get(`/admin/developers/webhooks/${hook.body.id}/deliveries`)).expect(200);
+      expect(deliveries.body[0]).toMatchObject({ event: 'order.created', status: 'pending', attempts: 1, last_status: 500 });
+      await db.exec(`update webhook_deliveries set next_attempt_at = now() where endpoint_id = $1`, [hook.body.id]);
+      expect(await developers.processDeliveries()).toBe(1);
+      const ok = received[1]!;
+      const timestamp = String(ok.headers['x-storekholo-timestamp']);
+      expect(ok.headers['x-storekholo-event']).toBe('order.created');
+      expect(ok.headers['x-storekholo-signature']).toBe(`sha256=${createHmac('sha256', hook.body.secret).update(`${timestamp}.${ok.body}`).digest('hex')}`);
+      const payload = JSON.parse(ok.body);
+      expect(payload).toMatchObject({ event: 'order.created', store: { slug: 'ali-fashion' }, data: { id: orderId, email: 'api@example.com', items: [expect.objectContaining({ quantity: 1 })] } });
+      deliveries = await as(http.get(`/admin/developers/webhooks/${hook.body.id}/deliveries`)).expect(200);
+      expect(deliveries.body[0]).toMatchObject({ status: 'delivered', attempts: 2 });
+
+      const orders = await http.get('/v1/orders').set('x-api-key', key.body.key).expect(200);
+      expect(orders.body.items.some((o: any) => o.id === orderId)).toBe(true);
+      const one = await http.get(`/v1/orders/${orderId}`).set('x-api-key', key.body.key).expect(200);
+      expect(one.body.shipping_address.city).toBe('Lahore');
+      await http.post(`/v1/orders/${orderId}/fulfil`).set('x-api-key', key.body.key).send({ carrier: 'TCS', trackingNumber: 'TCS123' }).expect(403);
+
+
+      const ping = await as(http.post(`/admin/developers/webhooks/${hook.body.id}/test`)).expect(201);
+      expect(ping.body).toMatchObject({ event: 'ping', status: 'delivered' });
+      await as(http.delete(`/admin/developers/keys/${key.body.id}`)).expect(204);
+      await http.get('/v1/products').set('x-api-key', key.body.key).expect(401);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('reminds signed-in shoppers once about a bag they left behind, only when the owner turns it on', async () => {
+    const host = 'ali-fashion.storekholo.test';
+    const buyer = await user('bagleft@example.com');
+    const quiet = await user('noemails@example.com');
+    await db.exec(`update profiles set marketing_opt_in = true, full_name = 'Hina Raza' where id = $1`, [buyer.id]);
+    const product = await http.get('/catalog/products/lawn-suit').set('x-store-host', host).expect(200);
+    await db.exec(`update product_variants set stock = 50 where id = $1`, [product.body.variants[0].id]);
+    for (const u of [buyer, quiet]) await http.post('/cart/items').set('x-store-host', host).set(auth(u.token)).send({ variantId: product.body.variants[0].id, quantity: 2 }).expect(201);
+    const backdate = () => db.transaction(async (tx) => {
+      await tx.exec(`set local session_replication_role = replica`);
+      await tx.exec(`update carts set updated_at = now() - interval '4 hours' where user_id = any($1::uuid[])`, [[buyer.id, quiet.id]]);
+    });
+    await backdate();
+    const reminders = app.get(CartRemindersService);
+    expect(await reminders.sweep()).toBe(0);
+    await http.put('/admin/settings/checkout').set(auth(ownerToken)).set('x-store-slug', 'ali-fashion').send({ value: { guestCheckout: true, abandonedCartReminders: true }, isPublic: false }).expect(200);
+    expect(await reminders.sweep()).toBe(1);
+    const mail = await db.one(`select to_email, payload from email_outbox where template_key = 'cart_reminder' order by id desc limit 1`);
+    expect(mail.to_email).toBe('bagleft@example.com');
+    expect(mail.payload.cartUrl).toContain('/cart');
+    expect(mail.payload.itemsTable).toContain('× 2');
+    await backdate();
+    expect(await reminders.sweep()).toBe(0);
+    await http.post('/cart/items').set('x-store-host', host).set(auth(buyer.token)).send({ variantId: product.body.variants[0].id, quantity: 1 }).expect(201);
+    await backdate();
+    expect(await reminders.sweep()).toBe(1);
+  });
+
+  it('lets the owner choose which parts of the dashboard each staff member can open', async () => {
+    const helper = await user('packer@example.com');
+    const storeRow = await db.one(`select id from stores where slug = 'ali-fashion'`);
+    await db.exec(`insert into store_members (store_id, user_id, role) values ($1, $2, 'staff')`, [storeRow.id, helper.id]);
+    const as = (token: string, req: any) => req.set(auth(token)).set('x-store-slug', 'ali-fashion');
+    for (const path of ['/admin/orders', '/admin/products', '/admin/discounts', '/admin/reports/summary', '/admin/support']) await as(helper.token, http.get(path)).expect(200);
+
+    await as(helper.token, http.patch(`/admin/team/${helper.id}/permissions`)).send({ permissions: ['orders'] }).expect(403);
+    await as(ownerToken, http.patch(`/admin/team/${helper.id}/permissions`)).send({ permissions: ['orders', 'bogus'] }).expect(400);
+    const team = await as(ownerToken, http.patch(`/admin/team/${helper.id}/permissions`)).send({ permissions: ['orders', 'messages'] }).expect(200);
+    expect(team.body.members.find((m: any) => m.id === helper.id).permissions).toEqual(['orders', 'messages']);
+
+    await as(helper.token, http.get('/admin/orders')).expect(200);
+    await as(helper.token, http.get('/admin/support')).expect(200);
+    await as(helper.token, http.get('/admin/shipping-methods')).expect(200);
+    const blocked = await as(helper.token, http.get('/admin/products')).expect(403);
+    expect(blocked.body.message).toContain('products');
+    await as(helper.token, http.get('/admin/discounts')).expect(403);
+    await as(helper.token, http.get('/admin/categories')).expect(403);
+    await as(helper.token, http.get('/admin/customers')).expect(403);
+    await as(helper.token, http.get('/admin/reports/summary')).expect(403);
+    const me = await as(helper.token, http.get('/account/me')).expect(200);
+    expect(me.body.stores.find((st: any) => st.slug === 'ali-fashion').permissions).toEqual(['orders', 'messages']);
+
+    await as(ownerToken, http.patch(`/admin/team/${helper.id}/permissions`)).send({ permissions: null }).expect(200);
+    await as(helper.token, http.get('/admin/products')).expect(200);
+    await as(ownerToken, http.get('/admin/products')).expect(200);
+  });
+
+  it('adds many products from pasted rows and finds items by scanning a barcode', async () => {
+    const as = (req: any) => req.set(auth(ownerToken)).set('x-store-slug', 'ali-fashion');
+    const rows = [
+      { handle: 'cotton-kurta', title: 'Cotton kurta', price: '2500', category: 'Kurtas', status: 'active', variant_sku: 'KRT-S', variant_options: 'Size=S', variant_stock: '4', variant_barcode: '8964000123451', variant_cost: '1400', image_url: 'https://cdn.example.com/kurta.jpg' },
+      { handle: 'cotton-kurta', title: 'Cotton kurta', price: '2500', variant_sku: 'KRT-M', variant_options: 'Size=M', variant_stock: '6', variant_barcode: '8964000123468' },
+      { handle: 'silk-dupatta', title: 'Silk dupatta', price: '1800', variant_sku: 'DUP-1', variant_stock: '10' },
+      { handle: 'bad-copy', title: 'Clash', price: '100', variant_sku: 'CLASH-1', variant_barcode: '8964000123451' },
+      { handle: 'bad-price', title: 'Broken', price: 'abc' },
+    ];
+    await http.post('/admin/products/import-rows').set(auth(shopperToken)).set('x-store-slug', 'ali-fashion').send({ rows }).expect(403);
+    const result = await as(http.post('/admin/products/import-rows')).send({ rows }).expect(201);
+    expect(result.body).toMatchObject({ created: 2 });
+    expect(result.body.errors).toHaveLength(2);
+    expect(result.body.errors.join(' ')).toContain('bad-price');
+
+    const byBarcode = await as(http.get('/admin/products/lookup?code=8964000123468')).expect(200);
+    expect(byBarcode.body.match).toMatchObject({ sku: 'KRT-M', title: 'Cotton kurta', stock: 6 });
+    const bySku = await as(http.get('/admin/products/lookup?code=dup-1')).expect(200);
+    expect(bySku.body.match).toMatchObject({ title: 'Silk dupatta', barcode: null });
+    const byLink = await as(http.get('/admin/products/lookup?code=cotton-kurta')).expect(200);
+    expect(byLink.body.match).toBeNull();
+    expect(byLink.body.matches.map((m: any) => m.sku)).toEqual(['KRT-S', 'KRT-M']);
+    const none = await as(http.get('/admin/products/lookup?code=0000000')).expect(200);
+    expect(none.body).toEqual({ match: null, matches: [] });
+
+    const kurta = await db.one(`select id from products where slug = 'cotton-kurta' and store_id = (select id from stores where slug = 'ali-fashion')`);
+    const detail = await as(http.get(`/admin/products/${kurta.id}`)).expect(200);
+    expect(detail.body.variants.map((v: any) => [v.sku, v.barcode, v.cost_price === null ? null : Number(v.cost_price)])).toEqual([['KRT-S', '8964000123451', 1400], ['KRT-M', '8964000123468', null]]);
+    expect(detail.body.images[0].url).toBe('https://cdn.example.com/kurta.jpg');
+    const exported = await as(http.get('/admin/products/export')).expect(200);
+    expect(exported.text).toContain('variant_barcode');
+    expect(exported.text).toContain('8964000123451');
+    await as(http.post('/admin/products/import-rows')).send({ rows: [{ handle: 'silk-dupatta', title: 'Silk dupatta', price: '1900', variant_sku: 'DUP-1', variant_barcode: 'DUP 1' }] }).expect(201).then((r: any) => expect(r.body.errors[0]).toContain('barcode'));
   });
 
   it('connects a custom domain once it is verified', async () => {

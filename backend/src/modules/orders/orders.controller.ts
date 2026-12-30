@@ -7,7 +7,7 @@ import { Throttle } from '@nestjs/throttler';
 import { Type } from 'class-transformer';
 import { IsBoolean, IsDateString, IsEmail, IsIn, IsInt, IsNumber, IsOptional, IsString, IsUrl, Length, MaxLength, Min } from 'class-validator';
 import { Response } from 'express';
-import { AuthUser, CurrentUser, Public, StaffOnly } from '../../common/auth/auth.decorators';
+import { AuthUser, CurrentUser, Public, StaffOnly, InArea } from '../../common/auth/auth.decorators';
 import { PageQueryDto } from '../../common/http/pagination';
 import { toCsv } from '../../common/utils/csv';
 import { CurrentStore, StoreContext } from '../../common/store/store-context';
@@ -117,6 +117,7 @@ export class AccountOrdersController {
 @ApiTags('admin:orders')
 @ApiBearerAuth()
 @StaffOnly()
+@InArea('orders')
 @Controller('admin/orders')
 export class AdminOrdersController {
   constructor(private readonly orders: OrdersService) {}
