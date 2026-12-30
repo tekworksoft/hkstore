@@ -17,6 +17,10 @@ const billing = () => import('./Billing');
 
 const Dashboard = named(dashboard, 'Dashboard');
 const AccountSettings = named(() => import('./AccountSettings'), 'AccountSettings');
+const BulkAdd = named(() => import('./BulkAdd'), 'BulkAdd');
+const Scan = named(() => import('./Scan'), 'Scan');
+const Labels = named(() => import('./Labels'), 'Labels');
+const PrintOrders = named(() => import('./PrintOrders'), 'PrintOrders');
 const Developers = named(() => import('./Developers'), 'Developers');
 const DesignEditor = named(() => import('./DesignEditor'), 'DesignEditor');
 const PaymentSettings = named(() => import('./PaymentSettings'), 'PaymentSettings');
@@ -53,6 +57,7 @@ export function AdminApp() {
         <Route index element={s(<Dashboard />)} />
         <Route path="reports" element={s(<Reports />)} />
         <Route path="orders" element={s(<Orders />)} />
+        <Route path="orders/print" element={s(<PrintOrders />)} />
         <Route path="orders/:id" element={s(<OrderDetail />)} />
         <Route path="customers" element={s(<Customers />)} />
         <Route path="customers/:id" element={s(<CustomerDetail />)} />
@@ -60,9 +65,12 @@ export function AdminApp() {
         <Route path="support" element={s(<Support />)} />
         <Route path="support/:id" element={s(<Support />)} />
         <Route path="products" element={s(<Products />)} />
+        <Route path="products/bulk" element={s(<BulkAdd />)} />
+        <Route path="products/labels" element={s(<Labels />)} />
         <Route path="products/new" element={s(<ProductEditor />)} />
         <Route path="products/:id" element={s(<ProductEditor />)} />
         <Route path="inventory" element={s(<Inventory />)} />
+        <Route path="scan" element={s(<Scan />)} />
         <Route path="categories" element={<Categories />} />
         <Route path="collections" element={<ResourcePage config={collectionConfig} />} />
         <Route path="reviews" element={s(<Reviews />)} />

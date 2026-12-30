@@ -14,6 +14,7 @@ export const PATH_AREAS: [string, AreaKey][] = [
   ['/admin/shipping', 'orders'],
   ['/admin/products', 'products'],
   ['/admin/inventory', 'products'],
+  ['/admin/scan', 'products'],
   ['/admin/categories', 'products'],
   ['/admin/collections', 'products'],
   ['/admin/reviews', 'products'],

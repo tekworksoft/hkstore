@@ -392,6 +392,41 @@ describe('Multi-store platform (e2e)', () => {
     await as(ownerToken, http.get('/admin/products')).expect(200);
   });
 
+  it('adds many products from pasted rows and finds items by scanning a barcode', async () => {
+    const as = (req: any) => req.set(auth(ownerToken)).set('x-store-slug', 'ali-fashion');
+    const rows = [
+      { handle: 'cotton-kurta', title: 'Cotton kurta', price: '2500', category: 'Kurtas', status: 'active', variant_sku: 'KRT-S', variant_options: 'Size=S', variant_stock: '4', variant_barcode: '8964000123451', variant_cost: '1400', image_url: 'https://cdn.example.com/kurta.jpg' },
+      { handle: 'cotton-kurta', title: 'Cotton kurta', price: '2500', variant_sku: 'KRT-M', variant_options: 'Size=M', variant_stock: '6', variant_barcode: '8964000123468' },
+      { handle: 'silk-dupatta', title: 'Silk dupatta', price: '1800', variant_sku: 'DUP-1', variant_stock: '10' },
+      { handle: 'bad-copy', title: 'Clash', price: '100', variant_sku: 'CLASH-1', variant_barcode: '8964000123451' },
+      { handle: 'bad-price', title: 'Broken', price: 'abc' },
+    ];
+    await http.post('/admin/products/import-rows').set(auth(shopperToken)).set('x-store-slug', 'ali-fashion').send({ rows }).expect(403);
+    const result = await as(http.post('/admin/products/import-rows')).send({ rows }).expect(201);
+    expect(result.body).toMatchObject({ created: 2 });
+    expect(result.body.errors).toHaveLength(2);
+    expect(result.body.errors.join(' ')).toContain('bad-price');
+
+    const byBarcode = await as(http.get('/admin/products/lookup?code=8964000123468')).expect(200);
+    expect(byBarcode.body.match).toMatchObject({ sku: 'KRT-M', title: 'Cotton kurta', stock: 6 });
+    const bySku = await as(http.get('/admin/products/lookup?code=dup-1')).expect(200);
+    expect(bySku.body.match).toMatchObject({ title: 'Silk dupatta', barcode: null });
+    const byLink = await as(http.get('/admin/products/lookup?code=cotton-kurta')).expect(200);
+    expect(byLink.body.match).toBeNull();
+    expect(byLink.body.matches.map((m: any) => m.sku)).toEqual(['KRT-S', 'KRT-M']);
+    const none = await as(http.get('/admin/products/lookup?code=0000000')).expect(200);
+    expect(none.body).toEqual({ match: null, matches: [] });
+
+    const kurta = await db.one(`select id from products where slug = 'cotton-kurta' and store_id = (select id from stores where slug = 'ali-fashion')`);
+    const detail = await as(http.get(`/admin/products/${kurta.id}`)).expect(200);
+    expect(detail.body.variants.map((v: any) => [v.sku, v.barcode, v.cost_price === null ? null : Number(v.cost_price)])).toEqual([['KRT-S', '8964000123451', 1400], ['KRT-M', '8964000123468', null]]);
+    expect(detail.body.images[0].url).toBe('https://cdn.example.com/kurta.jpg');
+    const exported = await as(http.get('/admin/products/export')).expect(200);
+    expect(exported.text).toContain('variant_barcode');
+    expect(exported.text).toContain('8964000123451');
+    await as(http.post('/admin/products/import-rows')).send({ rows: [{ handle: 'silk-dupatta', title: 'Silk dupatta', price: '1900', variant_sku: 'DUP-1', variant_barcode: 'DUP 1' }] }).expect(201).then((r: any) => expect(r.body.errors[0]).toContain('barcode'));
+  });
+
   it('connects a custom domain once it is verified', async () => {
     const gated = await http.put('/admin/domain').set(auth(ownerToken)).set('x-store-slug', 'ali-fashion').send({ domain: 'alifashion.pk' }).expect(403);
     expect(gated.body.message).toContain('does not include a custom domain');

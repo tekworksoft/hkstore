@@ -13,11 +13,11 @@ const PRODUCT_COLUMNS = [
   'title', 'slug', 'description', 'status', 'category_id', 'brand', 'price', 'compare_at_price', 'is_featured', 'is_bestseller',
   'tags', 'option_names', 'seo_title', 'seo_description',
 ] as const;
-const VARIANT_COLUMNS = ['sku', 'title', 'options', 'price', 'compare_at_price', 'cost_price', 'low_stock_threshold', 'weight_grams', 'is_active'] as const;
+const VARIANT_COLUMNS = ['sku', 'title', 'options', 'price', 'compare_at_price', 'cost_price', 'barcode', 'low_stock_threshold', 'weight_grams', 'is_active'] as const;
 
 export const EXPORT_COLUMNS = [
   'handle', 'title', 'status', 'category', 'brand', 'price', 'compare_at_price', 'tags', 'featured', 'bestseller',
-  'variant_sku', 'variant_title', 'variant_options', 'variant_price', 'variant_stock', 'description',
+  'variant_sku', 'variant_title', 'variant_options', 'variant_price', 'variant_stock', 'variant_barcode', 'variant_cost', 'image_url', 'description',
 ];
 
 interface Actor {
@@ -299,13 +299,30 @@ export class ProductsService {
     await this.audit.log({ storeId: actor.storeId, actorId: actor.id, action: 'remove_image', entity: 'Product', entityId: productId, ip: actor.ip });
   }
 
+  async lookup(storeId: string, code: string) {
+    const clean = code.trim();
+    if (!clean || clean.length > 64) return { match: null, matches: [] };
+    const rows = await this.db.many(
+      `select v.id as variant_id, v.sku, v.barcode, v.title as variant_title, v.stock, v.low_stock_threshold, coalesce(v.price, p.price) as price,
+         p.id as product_id, p.title, p.slug, p.status,
+         (select url from product_images i where i.product_id = p.id order by i.sort_order limit 1) as image
+       from product_variants v join products p on p.id = v.product_id
+       where v.store_id = $1 and (lower(v.barcode) = lower($2) or lower(v.sku::text) = lower($2) or p.slug = lower($2))
+       order by (lower(v.barcode) = lower($2)) desc nulls last, (lower(v.sku::text) = lower($2)) desc, v.position limit 10`,
+      [storeId, clean],
+    );
+    return { match: rows.length === 1 ? rows[0] : null, matches: rows };
+  }
+
   async exportRows(storeId: string) {
     return this.db.many(
       `select p.slug as handle, p.title, p.status, c.slug as category, p.brand, p.price, p.compare_at_price,
          array_to_string(p.tags, '|') as tags, p.is_featured as featured, p.is_bestseller as bestseller,
          v.sku as variant_sku, v.title as variant_title,
          (select string_agg(key || '=' || value, ';') from jsonb_each_text(v.options)) as variant_options,
-         v.price as variant_price, v.stock as variant_stock, p.description
+         v.price as variant_price, v.stock as variant_stock, v.barcode as variant_barcode, v.cost_price as variant_cost,
+         case when v.position = 0 then (select string_agg(i.url, '|' order by i.sort_order) from product_images i where i.product_id = p.id and i.storage_path is null) end as image_url,
+         p.description
        from products p left join categories c on c.id = p.category_id
        left join product_variants v on v.product_id = p.id
        where p.store_id = $1
@@ -315,8 +332,12 @@ export class ProductsService {
   }
 
   async importCsv(csv: string, actor: Actor) {
-    const rows = parseCsv(csv);
+    return this.importRows(parseCsv(csv), actor);
+  }
+
+  async importRows(rows: Record<string, string>[], actor: Actor) {
     if (!rows.length) throw new BadRequestException('The file has no rows.');
+    if (rows.length > 2000) throw new BadRequestException('Import up to 2,000 rows at a time.');
     if (!('handle' in rows[0]) || !('title' in rows[0]) || !('price' in rows[0])) throw new BadRequestException('Required columns: handle, title, price.');
     const groups = new Map<string, Record<string, string>[]>();
     for (const row of rows) {
@@ -354,7 +375,14 @@ export class ProductsService {
         options: Object.fromEntries((r.variant_options || '').split(';').filter(Boolean).map((pair) => pair.split('=').map((s) => s.trim()) as [string, string])),
         price: r.variant_price ? Number(r.variant_price) : null,
         stock: r.variant_stock ? Math.max(0, parseInt(r.variant_stock, 10) || 0) : undefined,
+        barcode: r.variant_barcode?.trim() ? r.variant_barcode.trim() : undefined,
+        costPrice: r.variant_cost?.trim() ? Number(r.variant_cost) : undefined,
       }));
+    for (const v of variants) {
+      if (v.barcode && !/^[A-Za-z0-9._/+-]{3,64}$/.test(v.barcode)) throw new Error(`barcode ${v.barcode} can only use letters, numbers and . _ / + -`);
+      if (v.costPrice !== undefined && (!Number.isFinite(v.costPrice) || v.costPrice! < 0)) throw new Error('invalid cost');
+      if (v.price !== null && v.price !== undefined && (!Number.isFinite(v.price) || v.price < 0)) throw new Error('invalid variant price');
+    }
     const optionNames = [...new Set(variants.flatMap((v) => Object.keys(v.options ?? {})))].slice(0, 3);
     const data = {
       title: head.title, status, category_id: category?.id ?? null, brand: head.brand || null, price,

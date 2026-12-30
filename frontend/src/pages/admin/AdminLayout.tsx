@@ -42,6 +42,7 @@ const NAV: { label: string; items: NavItem[] }[] = [
     items: [
       { to: '/admin/products', label: 'Products', icon: 'tag' },
       { to: '/admin/inventory', label: 'Inventory', icon: 'clipboard' },
+      { to: '/admin/scan', label: 'Scan', icon: 'grid' },
       { to: '/admin/categories', label: 'Categories', icon: 'list' },
       { to: '/admin/collections', label: 'Collections', icon: 'grid' },
       { to: '/admin/reviews', label: 'Reviews', icon: 'star' },

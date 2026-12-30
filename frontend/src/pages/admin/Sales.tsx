@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { FormEvent, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { AddressBlock } from '@/components/store/AddressFields';
-import { Button } from '@/components/ui/Button';
+import { Button, ButtonLink } from '@/components/ui/Button';
 import { DataTable } from '@/components/ui/DataTable';
 import { ProductImage } from '@/components/ui/Display';
 import { Checkbox, SelectField, TextArea, TextField } from '@/components/ui/Field';
@@ -28,6 +28,7 @@ export function Orders() {
   const list = useListParams();
   const navigate = useNavigate();
   const { data, isPending } = useAdminList<any>('/admin/orders', list.query);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
   const exportQuery = new URLSearchParams(Object.entries(list.query).filter(([k]) => !['page'].includes(k))).toString();
   return (
     <>
@@ -45,12 +46,22 @@ export function Orders() {
         <input className="input input-sm" style={{ width: 'auto' }} type="date" aria-label="From date" value={list.get('from')} onChange={(e) => list.set({ from: e.target.value })} />
         <input className="input input-sm" style={{ width: 'auto' }} type="date" aria-label="To date" value={list.get('to')} onChange={(e) => list.set({ to: e.target.value })} />
       </div>
+      {picked.size > 0 && (
+        <div className="bulk-bar" role="region" aria-label="Bulk actions">
+          <strong>{picked.size} selected</strong>
+          <Button size="sm" icon="download" onClick={() => navigate(`/admin/orders/print?type=invoice&ids=${[...picked].join(',')}`)}>Print invoices</Button>
+          <Button size="sm" variant="outline" icon="box" onClick={() => navigate(`/admin/orders/print?type=slip&ids=${[...picked].join(',')}`)}>Packing slips</Button>
+          <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())}>Clear</Button>
+        </div>
+      )}
       <DataTable
         pageInfo={data}
         list={list}
         rows={data?.items}
         loading={isPending}
         rowKey={(r) => r.id}
+        selected={picked}
+        onSelect={setPicked}
         sort={list.sort}
         onSort={list.toggleSort}
         onRowClick={(r) => navigate(`/admin/orders/${r.id}`)}
@@ -136,6 +147,8 @@ export function OrderDetail() {
           <>
             {order.payment_status === 'pending' && <Button variant="outline" icon="card" onClick={() => setDialog('paid')}>Mark paid</Button>}
             {transitions.map((s) => <Button key={s} variant="outline" onClick={() => transition.mutate(s)} loading={transition.isPending && transition.variables === s}>Mark {s}</Button>)}
+            <ButtonLink variant="outline" icon="download" to={`/admin/orders/print?type=invoice&ids=${id}`}>Invoice</ButtonLink>
+            <ButtonLink variant="ghost" icon="box" to={`/admin/orders/print?type=slip&ids=${id}`}>Packing slip</ButtonLink>
             {canShip && <Button icon="truck" onClick={() => setDialog('ship')}>Fulfil & ship</Button>}
             {['paid', 'partially_refunded'].includes(order.payment_status) && <Button variant="outline" icon="refresh" onClick={() => { setRefund({ amount: String(refundable), reason: '', restock: false }); setDialog('refund'); }}>Refund</Button>}
             {canCancel && <Button variant="ghost" icon="close" onClick={() => setDialog('cancel')}>Cancel</Button>}

@@ -2,7 +2,8 @@ import {
   BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req, Res, UploadedFile, UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiConsumes, ApiProperty, ApiTags } from '@nestjs/swagger';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsObject, IsString, Length } from 'class-validator';
 import { Request, Response } from 'express';
 import { memoryStorage } from 'multer';
 import { AuthUser, CurrentUser, StaffOnly, InArea } from '../../common/auth/auth.decorators';
@@ -18,6 +19,16 @@ const imageUpload = FileInterceptor('file', {
   limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 },
   fileFilter: (_, file, cb) => cb(ALLOWED_IMAGE_TYPES.includes(file.mimetype) ? null : new BadRequestException('Unsupported image type'), ALLOWED_IMAGE_TYPES.includes(file.mimetype)),
 });
+
+const IMPORT_KEYS = new Set([...EXPORT_COLUMNS, 'image_urls']);
+
+class ImportRowsDto {
+  @ApiProperty({ type: [Object] }) @IsArray() @ArrayMinSize(1) @ArrayMaxSize(500) @IsObject({ each: true }) rows: Record<string, string>[];
+}
+
+class LookupQuery {
+  @ApiProperty() @IsString() @Length(1, 64) code: string;
+}
 
 const csvUpload = FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1 } });
 
@@ -52,6 +63,17 @@ export class ProductsController {
   import(@UploadedFile() file: Express.Multer.File, @CurrentUser() user: AuthUser, @Req() req: Request, @CurrentStore() store: StoreContext) {
     if (!file) throw new BadRequestException('Attach a CSV file.');
     return this.products.importCsv(file.buffer.toString('utf8'), this.actor(store, user, req));
+  }
+
+  @Post('import-rows')
+  importRows(@Body() dto: ImportRowsDto, @CurrentUser() user: AuthUser, @Req() req: Request, @CurrentStore() store: StoreContext) {
+    const rows = dto.rows.map((r) => Object.fromEntries(Object.entries(r).filter(([k, v]) => IMPORT_KEYS.has(k) && typeof v === 'string' && v.length <= 20000).map(([k, v]) => [k, String(v)])));
+    return this.products.importRows(rows, this.actor(store, user, req));
+  }
+
+  @Get('lookup')
+  lookup(@CurrentStore() store: StoreContext, @Query() query: LookupQuery) {
+    return this.products.lookup(store.id, query.code);
   }
 
   @Post('bulk')
